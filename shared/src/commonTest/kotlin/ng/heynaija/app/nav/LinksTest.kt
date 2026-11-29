@@ -139,6 +139,7 @@ class LinksTest {
         "/c/[slug]" to "app",
         "/charter" to "browser",
         "/child-safety" to "browser",
+        "/election" to "browser",
         "/email-off" to "website",
         "/games" to "app",
         "/games/chess" to "app",
@@ -194,6 +195,9 @@ class LinksTest {
         "/settings/delete/scheduled" to "browser",
         "/settings/export" to "website",
         "/signup" to "website",
+        "/sources" to "browser",
+        "/sources/[source]" to "browser",
+        "/sources/[source]/[unit]" to "browser",
         "/terms" to "browser",
         "/topics" to "browser",
         "/u/[handle]" to "app",
@@ -208,6 +212,7 @@ class LinksTest {
         .replace("/games/chess/games/[id]", "/games/chess/games/aBcD1234")
         .replace("[id]", post).replace("[slug]", "lagos-tech").replace("[handle]", "ada")
         .replace("[tag]", "jollof").replace("[number]", "42").replace("[reason]", "owner")
+        .replace("[source]", "constitution").replace("[unit]", "134")
 
     @Test
     fun everyPageOfTheSiteOpensItsScreenOrTheBrowser() {
