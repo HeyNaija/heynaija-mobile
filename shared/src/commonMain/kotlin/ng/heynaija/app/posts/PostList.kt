@@ -63,6 +63,8 @@ fun PostList(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val now = rememberNow()
+    val allPosts = remember(state.pinned, state.posts) { listOfNotNull(state.pinned) + state.posts }
+    ng.heynaija.app.ui.ResolveKlipyGifs(allPosts)
     val navigator = LocalApp.current.navigator
 
     LaunchedEffect(list, viewModel) {

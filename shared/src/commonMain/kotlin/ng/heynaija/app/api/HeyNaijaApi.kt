@@ -60,6 +60,8 @@ data class NewPost(
     val storyOf: String? = null,
     /** A ready video's upload ID and its description. */
     val video: Pair<String, String>? = null,
+    /** A GIF from GIPHY or KLIPY (`{ provider, id, description }`). Not sent with pictures, video or a poll. */
+    val gif: NewGif? = null,
     /** Marked sensitive by its author (ADR 0020). */
     val sensitive: Boolean = false,
     /** Notify every member of [community] (ADR 0029): its moderators only, once a day. */
@@ -67,6 +69,8 @@ data class NewPost(
 )
 
 data class NewPoll(val options: List<String>, val multiple: Boolean, val expiresIn: String)
+
+data class NewGif(val provider: String, val id: String, val description: String = "")
 
 /**
  * The HeyNaija API. Every call carries the session token, when there is one, as
@@ -210,6 +214,13 @@ class HeyNaijaApi(
             }
             post.video?.let { (id, description) ->
                 put("video", buildJsonObject { put("id", id); put("description", description) })
+            }
+            post.gif?.let { gif ->
+                put("gif", buildJsonObject {
+                    put("provider", gif.provider)
+                    put("id", gif.id)
+                    put("description", gif.description)
+                })
             }
             post.poll?.let { poll ->
                 put("poll", buildJsonObject {

@@ -2,6 +2,9 @@
 
 package ng.heynaija.app.platform
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import coil3.ImageLoader
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -27,9 +30,11 @@ import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
+import platform.Foundation.NSBundle
 import platform.Foundation.NSData
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -58,7 +63,17 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     push = ApnsPushDevice(KeychainStore("ng.heynaija.app.shared", accessGroup = APP_GROUP)),
     ageSignals = ageRange?.let(::DeclaredAgeSignals),
     browser = SafariBrowser,
+    giphyApiKey = infoString("GIPHY_API_KEY"),
+    klipyApiKey = infoString("KLIPY_API_KEY"),
 )
+
+private fun infoString(key: String): String =
+    (NSBundle.mainBundle.objectForInfoDictionaryKey(key) as? String)?.trim().orEmpty()
+
+actual fun ImageLoader.Builder.configurePlatformDecoders(): ImageLoader.Builder = this
+
+@Composable
+actual fun rememberReducedMotion(): Boolean = remember { UIAccessibilityIsReduceMotionEnabled() }
 
 /**
  * The app group's defaults, which the notification service extension reads too:

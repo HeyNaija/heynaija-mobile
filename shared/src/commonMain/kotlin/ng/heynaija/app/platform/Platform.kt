@@ -1,6 +1,7 @@
 package ng.heynaija.app.platform
 
 import androidx.compose.runtime.Composable
+import coil3.ImageLoader
 
 /** Small strings kept between launches. */
 interface KeyValueStore {
@@ -39,6 +40,9 @@ class Platform(
     val keno: Boolean = false,
     /** The phone's own web browser, for pages the app has no screen for; null in tests. */
     val browser: WebBrowser? = null,
+    /** Provider keys for GIF search and KLIPY resolution, supplied at build time. */
+    val giphyApiKey: String = "",
+    val klipyApiKey: String = "",
 )
 
 /**
@@ -71,6 +75,13 @@ expect fun rememberImagePicker(onPicked: (List<PickedImage>) -> Unit): (max: Int
 /** The system's share sheet, for a post's link. */
 @Composable
 expect fun rememberShare(): (text: String) -> Unit
+
+/** Registers platform image decoders (e.g. Android's AnimatedImageDecoder / GifDecoder for GIFs and WebPs). */
+expect fun ImageLoader.Builder.configurePlatformDecoders(): ImageLoader.Builder
+
+/** Whether the device asks for reduced motion (e.g. Android's animator scale 0, iOS Reduce Motion). */
+@Composable
+expect fun rememberReducedMotion(): Boolean
 
 /** What a clip is doing, as the platform's player says, in milliseconds. */
 data class VideoState(

@@ -99,6 +99,8 @@ data class Post(
     val pinnedInCommunity: Boolean = false,
     val deleted: Boolean = false,
     val images: List<PostImage> = emptyList(),
+    /** A GIF from GIPHY or KLIPY (`{ provider, id, alt }`). */
+    val gif: PostGif? = null,
     /** Only sent once the video is ready to play. */
     val video: PostVideo? = null,
     /** Marked sensitive (ADR 0020): 'author' or 'moderator', null when not. Only adults and its author are sent it. */
@@ -157,6 +159,14 @@ data class PostImage(
     val height: Int,
     /** A GIF: its "640" and "1600" sizes move, and "still" is its first frame. */
     val animated: Boolean = false,
+)
+
+/** A GIF attached to a post from GIPHY or KLIPY (`{ provider, id, alt }`). */
+@Serializable
+data class PostGif(
+    val provider: String = "",
+    val id: String = "",
+    val alt: String = "",
 )
 
 @Serializable
@@ -233,6 +243,7 @@ data class QuotedPost(
     val authorFounder: Boolean = false,
     val text: String = "",
     val images: List<PostImage> = emptyList(),
+    val gif: PostGif? = null,
     /** Its pictures wait behind a cover (see [Post.coverMedia]). */
     val coverMedia: Boolean = false,
     val createdAt: String? = null,

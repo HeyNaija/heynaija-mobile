@@ -102,6 +102,7 @@ import ng.heynaija.app.nav.WebLinks
 import ng.heynaija.app.notifications.NotificationsScreen
 import ng.heynaija.app.platform.Platform
 import ng.heynaija.app.platform.PushEvents
+import ng.heynaija.app.platform.configurePlatformDecoders
 import ng.heynaija.app.profile.EditProfileScreen
 import ng.heynaija.app.profile.MeScreen
 import ng.heynaija.app.profile.ProfileScreen
@@ -138,6 +139,7 @@ fun App(app: AppState) {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
             .components { add(KtorNetworkFetcherFactory()) }
+            .configurePlatformDecoders()
             .crossfade(true)
             .build()
     }
