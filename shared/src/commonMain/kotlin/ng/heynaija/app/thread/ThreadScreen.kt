@@ -448,6 +448,14 @@ fun ThreadScreen(id: String, first: Post?, gist: String? = null) {
     val now = rememberNow()
     val inGist = gist?.let { GistReplyContext(it, state.viewerIsHost) }
     val rows = remember(state.replies, state.branches) { replyRows(state.replies, state.branches) }
+    val allThreadPosts = remember(state.ancestors, state.post, state.updates, state.replies, state.branches) {
+        state.ancestors +
+            listOfNotNull(state.post) +
+            state.updates +
+            state.replies +
+            state.branches.values.flatMap { it.replies + it.recent }
+    }
+    ng.heynaija.app.ui.ResolveKlipyGifs(allThreadPosts)
 
     Column(Modifier.fillMaxSize()) {
         TopBar(if (gist != null || state.post?.replyParentId != null) "Reply" else "Post", onBack = { app.navigator.pop() })

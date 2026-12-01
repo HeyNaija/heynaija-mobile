@@ -133,6 +133,7 @@ fun SearchScreen() {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(state.query) }
     val now = rememberNow()
+    state.results?.posts?.let { ng.heynaija.app.ui.ResolveKlipyGifs(it) }
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
     val colors = HeyNaija.colors

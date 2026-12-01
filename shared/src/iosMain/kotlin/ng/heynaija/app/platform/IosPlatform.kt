@@ -2,6 +2,9 @@
 
 package ng.heynaija.app.platform
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import coil3.ComponentRegistry
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -30,6 +33,7 @@ import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.NSData
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -59,6 +63,15 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     ageSignals = ageRange?.let(::DeclaredAgeSignals),
     browser = SafariBrowser,
 )
+
+actual fun ComponentRegistry.Builder.configurePlatformDecoders() {}
+
+actual val supportsGifAnimation: Boolean = false
+
+actual val supportsAnimatedWebp: Boolean = false
+
+@Composable
+actual fun rememberReducedMotion(): Boolean = remember { UIAccessibilityIsReduceMotionEnabled() }
 
 /**
  * The app group's defaults, which the notification service extension reads too:

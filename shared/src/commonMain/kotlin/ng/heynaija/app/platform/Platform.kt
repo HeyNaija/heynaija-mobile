@@ -1,6 +1,7 @@
 package ng.heynaija.app.platform
 
 import androidx.compose.runtime.Composable
+import coil3.ComponentRegistry
 
 /** Small strings kept between launches. */
 interface KeyValueStore {
@@ -71,6 +72,19 @@ expect fun rememberImagePicker(onPicked: (List<PickedImage>) -> Unit): (max: Int
 /** The system's share sheet, for a post's link. */
 @Composable
 expect fun rememberShare(): (text: String) -> Unit
+
+/** Registers platform image decoders (e.g. Android's AnimatedImageDecoder / GifDecoder for GIFs and WebPs). */
+expect fun ComponentRegistry.Builder.configurePlatformDecoders()
+
+/** Whether the platform can animate GIFs (true on Android; false on iOS until an animated decoder is added). */
+expect val supportsGifAnimation: Boolean
+
+/** Whether the platform can animate WebP files (true on Android 9+, false on Android 7-8 and iOS). */
+expect val supportsAnimatedWebp: Boolean
+
+/** Whether the device asks for reduced motion (e.g. Android's animator scale 0, iOS Reduce Motion). */
+@Composable
+expect fun rememberReducedMotion(): Boolean
 
 /** What a clip is doing, as the platform's player says, in milliseconds. */
 data class VideoState(

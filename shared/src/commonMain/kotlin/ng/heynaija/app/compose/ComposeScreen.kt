@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +75,7 @@ import ng.heynaija.app.PostChange
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.CommunityRef
 import ng.heynaija.app.api.MemberSummary
+import ng.heynaija.app.api.NewGif
 import ng.heynaija.app.api.NewPoll
 import ng.heynaija.app.api.NewPost
 import ng.heynaija.app.api.Post
@@ -81,6 +83,7 @@ import ng.heynaija.app.api.QuotedPost
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.communities.isBotOnly
 import ng.heynaija.app.communities.postableCommunities
+import ng.heynaija.app.media.GifSearchItem
 import ng.heynaija.app.media.awaitVideo
 import ng.heynaija.app.media.rejectionText
 import ng.heynaija.app.media.sendVideo
@@ -90,6 +93,7 @@ import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.PickedImage
 import ng.heynaija.app.platform.PickedVideo
 import ng.heynaija.app.platform.rememberImagePicker
+import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.rememberVideoPicker
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -133,10 +137,22 @@ data class DraftVideo(
 
 data class PollDraft(val options: List<String> = listOf("", ""), val multiple: Boolean = false, val expiresIn: String = "7_days")
 
+/** A GIF chosen from GIPHY or KLIPY, with an optional description. */
+data class DraftGif(
+    val provider: String,
+    val id: String,
+    val previewUrl: String,
+    val stillUrl: String,
+    val width: Int,
+    val height: Int,
+    val description: String = "",
+)
+
 data class ComposeState(
     val text: String = "",
     val images: List<DraftImage> = emptyList(),
     val video: DraftVideo? = null,
+    val gif: DraftGif? = null,
     val poll: PollDraft? = null,
     val community: CommunityRef? = null,
     /** The communities the member may post in: joined, and not one only an automated account starts posts in. */
@@ -220,7 +236,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         val room = IMAGES_MAX - _state.value.images.size
         for (image in picked.take(room)) {
             val draft = DraftImage(nextKey++, image)
-            _state.update { it.copy(images = it.images + draft, poll = null) }
+            _state.update { it.copy(images = it.images + draft, gif = null, poll = null) }
             upload(draft)
         }
     }
@@ -257,7 +273,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         val limits = app.me?.videoLimits ?: return
         videoProblem(picked, limits)?.let { app.say(it); return }
         removeVideo()
-        _state.update { it.copy(video = DraftVideo(picked), images = emptyList(), poll = null) }
+        _state.update { it.copy(video = DraftVideo(picked), images = emptyList(), gif = null, poll = null) }
         videoJob = viewModelScope.launch { runVideo { app.api.startVideoUpload(picked.contentType, picked.bytes, picked.durationMs) } }
     }
 
@@ -310,9 +326,40 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         if (mediaId != null) app.scope.launch { runCatching { app.api.removeVideo(mediaId) } }
     }
 
+    fun setGif(item: GifSearchItem) {
+        uploads.values.forEach { it.cancel() }
+        uploads.clear()
+        removeVideo()
+        _state.update {
+            it.copy(
+                gif = DraftGif(
+                    provider = item.provider,
+                    id = item.id,
+                    previewUrl = item.fullUrl,
+                    stillUrl = item.stillUrl,
+                    width = item.width,
+                    height = item.height,
+                    description = item.title,
+                ),
+                images = emptyList(),
+                video = null,
+                poll = null,
+                error = null,
+            )
+        }
+    }
+
+    fun setGifDescription(description: String) {
+        _state.update { s -> s.copy(gif = s.gif?.copy(description = description.take(500))) }
+    }
+
+    fun removeGif() {
+        _state.update { it.copy(gif = null) }
+    }
+
     fun toggleSensitive() = _state.update { it.copy(sensitive = !it.sensitive) }
 
-    fun togglePoll() = _state.update { it.copy(poll = if (it.poll == null) PollDraft() else null) }
+    fun togglePoll() = _state.update { it.copy(poll = if (it.poll == null) PollDraft() else null, gif = null) }
 
     fun setPoll(change: (PollDraft) -> PollDraft) = _state.update { s -> s.copy(poll = s.poll?.let(change)) }
 
@@ -342,7 +389,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         if (s.video != null) return s.video.ready
         val poll = s.poll
         if (poll != null) return length > 0 && poll.options.count { it.isNotBlank() } >= 2
-        return length > 0 || s.images.isNotEmpty()
+        return length > 0 || s.images.isNotEmpty() || s.gif != null
     }
 
     fun post(onDone: () -> Unit) {
@@ -363,7 +410,8 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                         replyAudience = if (route.story != null) null else s.audience,
                         storyOf = route.story?.id,
                         video = s.video?.mediaId?.let { it to "" },
-                        sensitive = s.sensitive && (s.images.isNotEmpty() || s.video != null),
+                        gif = s.gif?.let { NewGif(it.provider, it.id, it.description.trim()) },
+                        sensitive = s.sensitive && (s.images.isNotEmpty() || s.video != null || s.gif != null),
                         announce = announcing(s),
                     ),
                 )
@@ -412,7 +460,13 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     // The field keeps the cursor, which the @mention suggestions need.
     var field by remember { mutableStateOf(TextFieldValue(state.text)) }
     val mentions by viewModel.mentions.collectAsStateWithLifecycle()
-    val dirty = state.text.isNotBlank() || state.images.isNotEmpty() || state.video != null || state.poll != null
+    val gifsMaster = me.has("giphyGifs")
+    val gifKeys by app.gifs.keys.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { if (app.gifs.keys.value == null) app.gifs.refreshKeys() }
+    val giphyEnabled = gifsMaster && me.has("gifSearchGiphy") && gifKeys?.containsKey("giphy") == true
+    val klipyEnabled = gifsMaster && me.has("gifSearchKlipy") && gifKeys?.containsKey("klipy") == true
+    var pickingGif by remember { mutableStateOf(false) }
+    val dirty = state.text.isNotBlank() || state.images.isNotEmpty() || state.video != null || state.gif != null || state.poll != null
     LaunchedEffect(dirty) { onDraft(dirty) }
     fun edit(value: TextFieldValue) {
         field = value
@@ -465,8 +519,9 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     }
                     if (state.images.isNotEmpty()) Images(state.images, viewModel)
                     state.video?.let { VideoDraftCard(it, viewModel) }
-                    // As on X, the mark goes with pictures and video, and is offered only once some are attached.
-                    if (gist == null && me.composerOffersMark && (state.images.isNotEmpty() || state.video != null)) {
+                    state.gif?.let { GifDraftCard(it, viewModel) }
+                    // As on X, the mark goes with pictures, video and GIFs, and is offered only once one is attached.
+                    if (gist == null && me.composerOffersMark && (state.images.isNotEmpty() || state.video != null || state.gif != null)) {
                         SensitiveToggle(state.sensitive) { viewModel.toggleSensitive() }
                     }
                     if (viewModel.offersAnnounce(state)) {
@@ -499,15 +554,21 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A Gist's replies are text only, as on the web.
-            if (gist == null) ToolButton(Icons.Image, "Add pictures", enabled = state.images.size < IMAGES_MAX && state.poll == null && state.video == null) {
+            if (gist == null) ToolButton(Icons.Image, "Add pictures", enabled = state.images.size < IMAGES_MAX && state.poll == null && state.video == null && state.gif == null) {
                 pick(IMAGES_MAX - state.images.size)
             }
             // One video, not in replies, and only while video is open to this member (ADR 0019).
             if (reply == null && gist == null && me.videoLimits != null && me.has("videoPosts")) {
-                ToolButton(Icons.Video, "Add a video", enabled = state.images.isEmpty() && state.poll == null && state.video == null) { pickVideo() }
+                ToolButton(Icons.Video, "Add a video", enabled = state.images.isEmpty() && state.poll == null && state.video == null && state.gif == null) { pickVideo() }
+            }
+            if (gist == null && (giphyEnabled || klipyEnabled)) {
+                GifToolButton(
+                    enabled = state.images.isEmpty() && state.video == null && state.poll == null && state.gif == null,
+                    onClick = { pickingGif = true },
+                )
             }
             if (reply == null && route.quote == null && gist == null && me.has("polls")) {
-                ToolButton(Icons.Vote, if (state.poll == null) "Add a poll" else "Remove the poll", enabled = state.images.isEmpty() && state.video == null, active = state.poll != null) {
+                ToolButton(Icons.Vote, if (state.poll == null) "Add a poll" else "Remove the poll", enabled = state.images.isEmpty() && state.video == null && state.gif == null, active = state.poll != null) {
                     viewModel.togglePoll()
                 }
             }
@@ -528,6 +589,14 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                 busy = state.posting,
             )
         }
+    }
+    if (pickingGif) {
+        GifPickerSheet(
+            giphyEnabled = giphyEnabled,
+            klipyEnabled = klipyEnabled,
+            onPick = viewModel::setGif,
+            onDismiss = { pickingGif = false },
+        )
     }
 }
 
@@ -571,6 +640,7 @@ internal fun Post.asQuote() = QuotedPost(
     authorFounder = authorFounder,
     text = text,
     images = images,
+    gif = gif,
     coverMedia = coverMedia,
     createdAt = createdAt,
 )
@@ -715,6 +785,92 @@ private fun Images(images: List<DraftImage>, viewModel: ComposeViewModel) {
                 ) { Icon(Icons.Close, "Remove picture", Modifier.size(14.dp), tint = Color(0xFFEEF4F0)) }
             }
         }
+    }
+}
+
+@Composable
+private fun GifDraftCard(gif: DraftGif, viewModel: ComposeViewModel) {
+    val colors = HeyNaija.colors
+    val reducedMotion = rememberReducedMotion()
+    val ratio = (gif.width.toFloat() / gif.height.toFloat()).coerceIn(0.75f, 2f)
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier
+                .widthIn(max = 260.dp * ratio)
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .clip(Radii.control)
+                .background(colors.panel)
+                .border(1.dp, colors.line, Radii.control),
+        ) {
+            AsyncImage(
+                model = if (reducedMotion) gif.stillUrl else gif.previewUrl,
+                contentDescription = gif.description.ifBlank { "Selected GIF" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Text(
+                "GIF via ${if (gif.provider == "klipy") "KLIPY" else "GIPHY"}",
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .clip(CircleShape)
+                    .background(colors.scrim)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onScrim,
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colors.scrimStrong)
+                    .clickable { viewModel.removeGif() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Close, "Remove GIF", Modifier.size(16.dp), tint = colors.onScrim)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(Radii.control)
+                .background(colors.panel)
+                .border(1.dp, colors.line, Radii.control)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            if (gif.description.isEmpty()) {
+                Text("Describe this GIF (optional)", style = MaterialTheme.typography.bodySmall, color = colors.faint)
+            }
+            BasicTextField(
+                value = gif.description,
+                onValueChange = viewModel::setGifDescription,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GifToolButton(enabled: Boolean, onClick: () -> Unit) {
+    val colors = HeyNaija.colors
+    Box(
+        Modifier
+            .clip(Radii.control)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "GIF",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) colors.accentStrong else colors.faint,
+        )
     }
 }
 

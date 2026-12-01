@@ -30,6 +30,10 @@ data class HeyNaijaColors(
     val brandDeep: Color,
     val danger: Color,
     val dangerSoft: Color,
+    /** Translucent scrims and light text/icons drawn over media overlays. */
+    val scrim: Color,
+    val scrimStrong: Color,
+    val onScrim: Color,
     /** Avatar backgrounds, one per hash bucket. */
     val tones: List<Color>,
 )
@@ -51,6 +55,9 @@ val LightColors = HeyNaijaColors(
     brandDeep = Color(0xFF123B30),
     danger = Color(0xFFB3261E),
     dangerSoft = Color(0xFFFBEDEC),
+    scrim = Color(0xB8070D0B),
+    scrimStrong = Color(0xD9070D0B),
+    onScrim = Color(0xFFEEF4F0),
     tones = listOf(
         0xFFDCECE2, 0xFFE8EEE5, 0xFFEFE7D5, 0xFFEDDFD5, 0xFFE0E8ED, 0xFFE8E2ED, 0xFFEFDEE2, 0xFFDCEBE6,
     ).map { Color(it) },
@@ -73,6 +80,9 @@ val DarkColors = HeyNaijaColors(
     brandDeep = Color(0xFFD6ECDF),
     danger = Color(0xFFFF8F85),
     dangerSoft = Color(0xFF3A1C1A),
+    scrim = Color(0xB8070D0B),
+    scrimStrong = Color(0xD9070D0B),
+    onScrim = Color(0xFFEEF4F0),
     tones = listOf(
         0xFF1D3327, 0xFF263326, 0xFF383021, 0xFF3A2A22, 0xFF22303A, 0xFF2E2A3B, 0xFF3A242B, 0xFF1D3330,
     ).map { Color(it) },

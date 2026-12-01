@@ -102,6 +102,7 @@ import ng.heynaija.app.nav.WebLinks
 import ng.heynaija.app.notifications.NotificationsScreen
 import ng.heynaija.app.platform.Platform
 import ng.heynaija.app.platform.PushEvents
+import ng.heynaija.app.platform.configurePlatformDecoders
 import ng.heynaija.app.profile.EditProfileScreen
 import ng.heynaija.app.profile.MeScreen
 import ng.heynaija.app.profile.ProfileScreen
@@ -137,7 +138,10 @@ fun App(platform: Platform) = App(remember { AppState(platform).also { it.start(
 fun App(app: AppState) {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
-            .components { add(KtorNetworkFetcherFactory()) }
+            .components {
+                add(KtorNetworkFetcherFactory())
+                configurePlatformDecoders()
+            }
             .crossfade(true)
             .build()
     }
@@ -152,6 +156,7 @@ private fun Root(app: AppState) {
     // Coming back to the app: the unread count may have moved. A Gist is followed only while the app is on screen.
     LifecycleResumeEffect(Unit) {
         app.scope.launch { app.refreshMe() }
+        app.scope.launch { app.gifs.refreshKeys() }
         app.pushMayHaveChanged()
         app.gists.setForeground(true)
         onPauseOrDispose { app.gists.setForeground(false) }

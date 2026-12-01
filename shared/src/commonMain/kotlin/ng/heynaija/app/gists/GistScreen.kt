@@ -118,6 +118,7 @@ fun GistScreen(id: String) {
     val room = viewModel(key = "gist-$id") { GistRoomHolder(app.gists, id) }.room
     val state by room.state.collectAsStateWithLifecycle()
     val view = state.view
+    ng.heynaija.app.ui.ResolveKlipyGifs(state.replies.posts)
     // Replies are looked for only while the room is on screen, and it gets a fresh look on coming back.
     LifecycleResumeEffect(room) {
         room.shown(true)

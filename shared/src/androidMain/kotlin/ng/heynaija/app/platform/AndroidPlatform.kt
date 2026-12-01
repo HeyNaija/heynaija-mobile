@@ -2,9 +2,17 @@ package ng.heynaija.app.platform
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import coil3.ComponentRegistry
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,6 +35,29 @@ fun androidPlatform(
         push = push(secure),
         browser = AndroidBrowser(context),
     )
+}
+
+actual fun ComponentRegistry.Builder.configurePlatformDecoders() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        add(AnimatedImageDecoder.Factory())
+    } else {
+        add(GifDecoder.Factory())
+    }
+}
+
+actual val supportsGifAnimation: Boolean = true
+
+actual val supportsAnimatedWebp: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+@Composable
+actual fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
 }
 
 /** The session token and the push key, encrypted by the Keystore; for push, which runs without the app. */

@@ -319,8 +319,9 @@ private fun Body(post: Post, focused: Boolean, compact: Boolean, open: () -> Uni
         }
     }
     post.video?.let { video -> MediaCover(post.coverMedia, Modifier.padding(top = gap)) { VideoPoster(video, post.id, Modifier.padding(top = gap)) } }
+    post.gif?.let { gif -> MediaCover(post.coverMedia, Modifier.padding(top = gap)) { PostGifCard(gif, Modifier.padding(top = gap)) } }
     post.quote?.let { QuotedPostCard(it, Modifier.padding(top = gap)) }
-    if (post.linkPreview != null && post.images.isEmpty() && post.video == null && post.quote == null) {
+    if (post.linkPreview != null && post.images.isEmpty() && post.video == null && post.gif == null && post.quote == null) {
         LinkCard(post.linkPreview, Modifier.padding(top = gap))
     }
     if (post.replyParentId == null && post.replyAudience != "everyone") {
@@ -628,11 +629,17 @@ fun QuotedPostCard(quote: QuotedPost, modifier: Modifier = Modifier) {
                 Text("@${quote.authorHandle}", style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        val text = quote.text.ifBlank { if (quote.images.isNotEmpty()) "Post with pictures" else "" }
+        val text = quote.text.ifBlank {
+            when {
+                quote.images.isNotEmpty() -> "Post with pictures"
+                quote.gif != null -> "Post with a GIF"
+                else -> ""
+            }
+        }
         if (text.isNotEmpty()) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.ink, maxLines = 6, overflow = TextOverflow.Ellipsis)
         }
-        if (quote.images.isNotEmpty() && quote.coverMedia) {
+        if ((quote.images.isNotEmpty() || quote.gif != null) && quote.coverMedia) {
             Text("Sensitive content. Open the post to see it.", style = MaterialTheme.typography.labelSmall, color = colors.muted)
         } else if (quote.images.isNotEmpty()) {
             Row(Modifier.height(120.dp).clip(Radii.control), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -645,6 +652,8 @@ fun QuotedPostCard(quote: QuotedPost, modifier: Modifier = Modifier) {
                     )
                 }
             }
+        } else if (quote.gif != null) {
+            QuotedGifThumb(quote.gif)
         }
     }
 }
