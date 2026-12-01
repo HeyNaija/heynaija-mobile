@@ -55,7 +55,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.math.max
@@ -82,7 +81,6 @@ import ng.heynaija.app.api.TriviaRound
 import ng.heynaija.app.api.TriviaRoundCard
 import ng.heynaija.app.api.TriviaStanding
 import ng.heynaija.app.api.TriviaYourAnswer
-import ng.heynaija.app.api.mediaUrl
 import ng.heynaija.app.games.GAMES_OFF
 import ng.heynaija.app.games.GameMark
 import ng.heynaija.app.games.GamePosts
@@ -94,7 +92,6 @@ import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.grouped
 import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.nav.Route
-import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -102,6 +99,7 @@ import ng.heynaija.app.ui.Avatar
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.Field
+import ng.heynaija.app.ui.GifToggle
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.MenuRow
@@ -109,6 +107,8 @@ import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.UploadedImage
+import ng.heynaija.app.ui.rememberGifPlayback
 
 // Trivia (ADR 0028 phase 7, docs/games/GAMES.md in the web repository): live rounds
 // run by a host, who writes and runs them on the website. Here members play: each
@@ -839,18 +839,18 @@ private fun QuestionPicture(picture: TriviaPicture) {
     // The card's inside: the screen less the list's gutters and the card's padding.
     val wide = screenW - ListGutter * 2 - 32.dp
     val tall = minOf(wide / ratio, screenH * 0.4f)
-    AsyncImage(
-        // A GIF moves, as on the web. With reduced motion it waits to be opened.
-        model = mediaUrl(picture.src, if (picture.animated && rememberReducedMotion()) "still" else "640"),
-        contentDescription = picture.alt.ifBlank { null },
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
+    val image = PostImage(picture.src, picture.alt, w.coerceAtLeast(1), h.coerceAtLeast(1), picture.animated)
+    // A GIF moves, as on the web.
+    val playback = rememberGifPlayback(image)
+    Box(
+        Modifier
             .fillMaxWidth()
             .height(tall)
             .clip(Radii.control)
             .background(colors.panel)
-            .clickable(onClickLabel = "See the picture full screen") {
-                app.navigator.push(Route.Images(listOf(PostImage(picture.src, picture.alt, w.coerceAtLeast(1), h.coerceAtLeast(1), picture.animated)), 0))
-            },
-    )
+            .clickable(onClickLabel = "See the picture full screen") { app.navigator.push(Route.Images(listOf(image), 0)) },
+    ) {
+        UploadedImage(image, "640", playback, ContentScale.Fit, Modifier.matchParentSize())
+        if (playback != null) GifToggle(playback.playing, playback.toggle, Modifier.align(Alignment.BottomEnd))
+    }
 }

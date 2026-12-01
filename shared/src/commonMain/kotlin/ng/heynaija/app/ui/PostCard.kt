@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import coil3.compose.AsyncImage
@@ -66,7 +68,6 @@ import ng.heynaija.app.media.VideoPlace
 import ng.heynaija.app.media.VideoPlayer
 import ng.heynaija.app.nav.Entry
 import ng.heynaija.app.nav.Route
-import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.rememberShare
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -421,7 +422,7 @@ fun Modifier.mediaFrame(ratio: Float): Modifier = widthIn(max = MediaMaxHeight *
 /**
  * The narrowest a video's frame gets: 3:4, which is 240dp wide at [MediaMaxHeight].
  * The player's play, time, sound and full-screen controls all fit in that; a taller
- * clip is letterboxed inside it. Pictures have no controls, so they may be narrower.
+ * clip is letterboxed inside it. Pictures may be narrower: a GIF's Pause needs less room.
  */
 const val VideoNarrowest = 3f / 4f
 
@@ -473,16 +474,27 @@ fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, onOpen: (
 private fun Picture(image: PostImage, modifier: Modifier, rounded: Boolean = true) {
     val colors = HeyNaija.colors
     val edge = if (rounded) Modifier.clip(Radii.control).border(1.dp, colors.line, Radii.control) else Modifier
+    // A GIF moves in the list, as on the web.
+    val playback = rememberGifPlayback(image)
     Box(modifier.then(edge).background(colors.panel)) {
-        AsyncImage(
-            // A GIF moves in the list, as on the web. With reduced motion it waits to be opened.
-            model = mediaUrl(image.src, if (image.animated && rememberReducedMotion()) "still" else "640"),
-            contentDescription = image.alt.ifBlank { null },
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
-        )
-        if (image.animated) Badge("GIF", Modifier.align(Alignment.BottomStart).padding(8.dp))
+        UploadedImage(image, "640", playback, ContentScale.Crop, Modifier.matchParentSize())
+        if (image.animated) {
+            Row(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                GifPill("GIF", Modifier.weight(1f, fill = false).goneIfCut().padding(start = 8.dp, bottom = 8.dp))
+                if (playback != null) GifToggle(playback.playing, playback.toggle)
+            }
+        }
     }
+}
+
+/** Left out where there is not the width for it: beside the button, in a small tile with large text. */
+private fun Modifier.goneIfCut(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    if (placeable.width > constraints.maxWidth) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /**
