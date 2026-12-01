@@ -94,6 +94,7 @@ import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.grouped
 import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -839,8 +840,8 @@ private fun QuestionPicture(picture: TriviaPicture) {
     val wide = screenW - ListGutter * 2 - 32.dp
     val tall = minOf(wide / ratio, screenH * 0.4f)
     AsyncImage(
-        // A GIF moves, as on the web.
-        model = mediaUrl(picture.src, "640"),
+        // A GIF moves, as on the web. With reduced motion it waits to be opened.
+        model = mediaUrl(picture.src, if (picture.animated && rememberReducedMotion()) "still" else "640"),
         contentDescription = picture.alt.ifBlank { null },
         contentScale = ContentScale.Fit,
         modifier = Modifier

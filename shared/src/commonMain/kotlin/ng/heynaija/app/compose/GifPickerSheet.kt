@@ -63,6 +63,7 @@ import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.SecondaryButton
+import ng.heynaija.app.ui.stillOf
 
 enum class GifProvider(val id: String, val label: String, val placeholder: String) {
     GIPHY("giphy", "GIPHY", "Search GIPHY"),
@@ -305,7 +306,7 @@ fun GifPickerSheet(
                                         },
                                 ) {
                                     AsyncImage(
-                                        model = if (reducedMotion) item.stillUrl else item.previewUrl,
+                                        model = if (reducedMotion) stillOf(item.stillUrl) else item.previewUrl,
                                         contentDescription = item.title.ifBlank { "GIF" },
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),

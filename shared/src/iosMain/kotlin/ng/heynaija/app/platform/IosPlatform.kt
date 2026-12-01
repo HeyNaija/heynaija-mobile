@@ -3,8 +3,14 @@
 package ng.heynaija.app.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import coil3.ComponentRegistry
+import coil3.decode.Decoder
+import coil3.decode.SkiaImageDecoder
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -31,9 +37,12 @@ import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.NSData
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -64,14 +73,29 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     browser = SafariBrowser,
 )
 
-actual fun ComponentRegistry.Builder.configurePlatformDecoders() {}
+actual fun ComponentRegistry.Builder.configurePlatformDecoders() {
+    add(AnimatedImageDecoder.Factory())
+}
 
-actual val supportsGifAnimation: Boolean = false
+actual fun stillDecoder(): Decoder.Factory = SkiaImageDecoder.Factory()
 
-actual val supportsAnimatedWebp: Boolean = false
+actual val supportsGifAnimation: Boolean = true
+
+actual val supportsAnimatedWebp: Boolean = true
 
 @Composable
-actual fun rememberReducedMotion(): Boolean = remember { UIAccessibilityIsReduceMotionEnabled() }
+actual fun rememberReducedMotion(): Boolean {
+    var reduced by remember { mutableStateOf(UIAccessibilityIsReduceMotionEnabled()) }
+    DisposableEffect(Unit) {
+        val center = NSNotificationCenter.defaultCenter
+        // It can be turned on in Control Centre while the app is open.
+        val observer = center.addObserverForName(UIAccessibilityReduceMotionStatusDidChangeNotification, null, NSOperationQueue.mainQueue) {
+            reduced = UIAccessibilityIsReduceMotionEnabled()
+        }
+        onDispose { center.removeObserver(observer) }
+    }
+    return reduced
+}
 
 /**
  * The app group's defaults, which the notification service extension reads too:

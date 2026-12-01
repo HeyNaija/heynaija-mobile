@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import coil3.ComponentRegistry
+import coil3.decode.BitmapFactoryDecoder
+import coil3.decode.Decoder
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import java.security.KeyStore
@@ -44,6 +46,8 @@ actual fun ComponentRegistry.Builder.configurePlatformDecoders() {
         add(GifDecoder.Factory())
     }
 }
+
+actual fun stillDecoder(): Decoder.Factory = BitmapFactoryDecoder.Factory()
 
 actual val supportsGifAnimation: Boolean = true
 

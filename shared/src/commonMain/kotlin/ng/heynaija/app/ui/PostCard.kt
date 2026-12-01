@@ -66,6 +66,7 @@ import ng.heynaija.app.media.VideoPlace
 import ng.heynaija.app.media.VideoPlayer
 import ng.heynaija.app.nav.Entry
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.rememberShare
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -474,8 +475,8 @@ private fun Picture(image: PostImage, modifier: Modifier, rounded: Boolean = tru
     val edge = if (rounded) Modifier.clip(Radii.control).border(1.dp, colors.line, Radii.control) else Modifier
     Box(modifier.then(edge).background(colors.panel)) {
         AsyncImage(
-            // A GIF moves in the list, as on the web.
-            model = mediaUrl(image.src, "640"),
+            // A GIF moves in the list, as on the web. With reduced motion it waits to be opened.
+            model = mediaUrl(image.src, if (image.animated && rememberReducedMotion()) "still" else "640"),
             contentDescription = image.alt.ifBlank { null },
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
