@@ -43,6 +43,7 @@ import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostGif
 import ng.heynaija.app.media.GifResolution
 import ng.heynaija.app.media.isValidGifId
+import ng.heynaija.app.media.klipyResolution
 import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.supportsGifAnimation
 import ng.heynaija.app.theme.HeyNaija
@@ -63,7 +64,9 @@ fun ResolveKlipyGifs(posts: List<Post>) {
             }
         }.distinct()
     }
-    LaunchedEffect(klipyIds) {
+    // Again when the server's keys arrive, or change.
+    val keys by app.gifs.keys.collectAsState()
+    LaunchedEffect(klipyIds, keys) {
         if (klipyIds.isNotEmpty()) app.gifs.resolveKlipyBatch(klipyIds, forceRetry = true)
     }
 }
@@ -72,6 +75,7 @@ fun ResolveKlipyGifs(posts: List<Post>) {
 private fun rememberGifResolution(gif: PostGif): GifResolution {
     val app = LocalApp.current
     val klipyCache by app.gifs.klipyCache.collectAsState()
+    val keys by app.gifs.keys.collectAsState()
     val provider = gif.provider.lowercase()
 
     if (provider == "klipy" && isValidGifId("klipy", gif.id) && gif.id !in klipyCache) {
@@ -83,7 +87,7 @@ private fun rememberGifResolution(gif: PostGif): GifResolution {
 
     return when (provider) {
         "giphy" -> app.gifs.giphyResolution(gif.id)
-        "klipy" -> if (!isValidGifId("klipy", gif.id)) GifResolution.Unavailable else klipyCache[gif.id] ?: GifResolution.Loading
+        "klipy" -> klipyResolution(gif.id, klipyCache, keys)
         else -> GifResolution.Unavailable
     }
 }

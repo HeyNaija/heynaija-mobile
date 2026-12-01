@@ -379,6 +379,14 @@ class HeyNaijaApi(
     /** [ApiException] 404 when trending topics are switched off. */
     suspend fun trendingTopics(): TrendingTopics = get("/topics/trending")
 
+    /** The GIF providers' keys this server has. A server from before it gave the apps any has none. */
+    suspend fun gifSettings(): GifSettings =
+        try {
+            get("/gifs/settings")
+        } catch (e: ApiException) {
+            if (e.status == 404) GifSettings() else throw e
+        }
+
     // Notifications
 
     suspend fun notifications(cursor: String? = null): NotificationPage = get("/notifications") { page(cursor) }

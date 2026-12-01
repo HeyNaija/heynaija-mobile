@@ -122,7 +122,7 @@ class AppState(val platform: Platform) {
     private var token: String? = platform.secure.get(TOKEN)
 
     val api = HeyNaijaApi(token = { token }, onSignedOut = { scope.launch { forget() } })
-    val gifs = GifClient(giphyKey = platform.giphyApiKey, klipyKey = platform.klipyApiKey)
+    val gifs = GifClient(askKeys = { api.gifSettings().keys })
     val kratos = KratosAuth()
     val navigator = Navigator()
 
@@ -499,6 +499,8 @@ class AppState(val platform: Platform) {
             Servers.current = server
             platform.settings.set(SERVER, server.key)
             forget()
+            gifs.forget()
+            gifs.refreshKeys()
         }
     }
 

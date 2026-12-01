@@ -8,9 +8,11 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.http.parseUrl
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,16 +90,24 @@ data class GifSearchPage(
     val hasMore: Boolean,
 )
 
+/** What a KLIPY GIF shows, by what [GifClient.klipyCache] and [GifClient.keys] hold: a server with no KLIPY key cannot look it up. */
+fun klipyResolution(id: String, cache: Map<String, GifResolution>, keys: Map<String, String>?): GifResolution = when {
+    !isValidGifId("klipy", id) -> GifResolution.Unavailable
+    else -> cache[id] ?: if (keys != null && "klipy" !in keys) GifResolution.Unavailable else GifResolution.Loading
+}
+
 /**
  * Resolves GIPHY and KLIPY GIFs and searches both providers.
+ *
+ * The providers' client keys come from the server ([askKeys]), so none is built into the
+ * app and a server can change its own (docs/deployment/gifs.md in the web repository).
  *
  * KLIPY GIFs on a screen are fetched in a single batched `gifs/items?slugs=...`
  * request and cached in memory (bounded to [CACHE_LIMIT] entries) so scrolling
  * or revisiting posts does not repeat network calls.
  */
 class GifClient(
-    private val giphyKey: String,
-    private val klipyKey: String,
+    private val askKeys: suspend () -> Map<String, String>,
     engine: HttpClientEngine? = null,
     private val preferGif: Boolean = !supportsAnimatedWebp,
 ) {
@@ -112,8 +122,35 @@ class GifClient(
         }
     }
 
-    val hasGiphyKey: Boolean get() = giphyKey.isNotBlank()
-    val hasKlipyKey: Boolean get() = klipyKey.isNotBlank()
+    private val keysLock = Mutex()
+    private val _keys = MutableStateFlow<Map<String, String>?>(null)
+
+    /** Each provider's key, by its name; null until the server has answered. A provider with no key here has no search. */
+    val keys: StateFlow<Map<String, String>?> = _keys.asStateFlow()
+
+    /** Asks the server for its keys again, as when the app is opened. When it cannot be reached, the last ones are kept. */
+    suspend fun refreshKeys() {
+        try {
+            keysLock.withLock { askAndKeep() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Asked again when the app is next opened, or a GIF needs one.
+        }
+    }
+
+    /** [provider]'s key, asked for now if the server has not answered yet; null when it has none. Throws when it cannot be reached. */
+    private suspend fun keyOf(provider: String): String? =
+        (_keys.value ?: keysLock.withLock { _keys.value ?: askAndKeep() })[provider]
+
+    private suspend fun askAndKeep(): Map<String, String> =
+        askKeys().filterValues { it.isNotBlank() }.also { _keys.value = it }
+
+    /** Drops what came from one server, for another (a debug build's setting). */
+    fun forget() {
+        _keys.value = null
+        _klipyCache.value = emptyMap()
+    }
 
     /**
      * Where KLIPY lookups run, so one is not cut off when its screen closes or its list
@@ -152,15 +189,6 @@ class GifClient(
                     trimCache(map + invalid.associateWith { GifResolution.Unavailable })
                 }
             }
-            if (!hasKlipyKey) {
-                val missing = unique.filter { isValidGifId("klipy", it) && it !in cached }
-                if (missing.isNotEmpty()) {
-                    _klipyCache.update { map ->
-                        trimCache(map + missing.associateWith { GifResolution.Unavailable })
-                    }
-                }
-                return
-            }
             unique.filter { id ->
                 isValidGifId("klipy", id) &&
                     id !in inFlight &&
@@ -176,7 +204,9 @@ class GifClient(
 
     private suspend fun lookUpKlipy(toFetch: List<String>) {
         try {
-            val response = client.get("$KLIPY_BASE/$klipyKey/gifs/items") {
+            // Without a key nothing is kept: klipyResolution says so, and one set later is used.
+            val key = keyOf("klipy") ?: return
+            val response = client.get("$KLIPY_BASE/${key.encodeURLPathPart()}/gifs/items") {
                 parameter("slugs", toFetch.joinToString(","))
             }
             if (!response.status.isSuccess()) {
@@ -226,10 +256,10 @@ class GifClient(
     }
 
     suspend fun searchGiphy(query: String, offset: Int = 0): GifSearchPage {
-        if (!hasGiphyKey) error("GIPHY key is not configured.")
+        val key = keyOf("giphy") ?: error("This server has no GIPHY key.")
         val endpoint = if (query.isBlank()) "$GIPHY_BASE/trending" else "$GIPHY_BASE/search"
         val response = client.get(endpoint) {
-            parameter("api_key", giphyKey)
+            parameter("api_key", key)
             if (query.isNotBlank()) parameter("q", query.trim())
             parameter("limit", SEARCH_LIMIT)
             parameter("offset", offset.coerceAtLeast(0))
@@ -279,8 +309,8 @@ class GifClient(
     }
 
     suspend fun searchKlipy(query: String, page: Int = 1): GifSearchPage {
-        if (!hasKlipyKey) error("KLIPY key is not configured.")
-        val endpoint = if (query.isBlank()) "$KLIPY_BASE/$klipyKey/gifs/trending" else "$KLIPY_BASE/$klipyKey/gifs/search"
+        val key = keyOf("klipy")?.encodeURLPathPart() ?: error("This server has no KLIPY key.")
+        val endpoint = if (query.isBlank()) "$KLIPY_BASE/$key/gifs/trending" else "$KLIPY_BASE/$key/gifs/search"
         val response = client.get(endpoint) {
             if (query.isNotBlank()) parameter("q", query.trim())
             parameter("per_page", SEARCH_LIMIT)

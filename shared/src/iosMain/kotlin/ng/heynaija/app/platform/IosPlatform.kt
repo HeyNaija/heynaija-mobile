@@ -30,7 +30,6 @@ import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
-import platform.Foundation.NSBundle
 import platform.Foundation.NSData
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
@@ -63,12 +62,7 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     push = ApnsPushDevice(KeychainStore("ng.heynaija.app.shared", accessGroup = APP_GROUP)),
     ageSignals = ageRange?.let(::DeclaredAgeSignals),
     browser = SafariBrowser,
-    giphyApiKey = infoString("GIPHY_API_KEY"),
-    klipyApiKey = infoString("KLIPY_API_KEY"),
 )
-
-private fun infoString(key: String): String =
-    (NSBundle.mainBundle.objectForInfoDictionaryKey(key) as? String)?.trim().orEmpty()
 
 actual fun ComponentRegistry.Builder.configurePlatformDecoders() {}
 

@@ -34,14 +34,7 @@ fun androidPlatform(
         gistKeeper = gistKeeper,
         push = push(secure),
         browser = AndroidBrowser(context),
-        giphyApiKey = stringResource(context, "giphy_api_key"),
-        klipyApiKey = stringResource(context, "klipy_api_key"),
     )
-}
-
-private fun stringResource(context: Context, name: String): String {
-    val id = context.resources.getIdentifier(name, "string", context.packageName)
-    return if (id != 0) context.getString(id).trim() else ""
 }
 
 actual fun ComponentRegistry.Builder.configurePlatformDecoders() {

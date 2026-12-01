@@ -169,6 +169,13 @@ data class PostGif(
     val alt: String = "",
 )
 
+/**
+ * `GET /v1/gifs/settings`: each GIF provider's client key, by its name. A provider
+ * missing here has no key on this server (docs/deployment/gifs.md in the web repository).
+ */
+@Serializable
+data class GifSettings(val keys: Map<String, String> = emptyMap())
+
 @Serializable
 data class PostVideo(
     val id: String,

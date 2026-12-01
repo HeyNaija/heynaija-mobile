@@ -79,10 +79,6 @@ android {
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = appVersion
         firebase.forEach { (name, value) -> resValue("string", name, value) }
-        val giphyApiKey = (System.getenv("HEYNAIJA_GIPHY_API_KEY") ?: findProperty("heynaija.giphy.apiKey") as String?)?.trim().orEmpty()
-        val klipyApiKey = (System.getenv("HEYNAIJA_KLIPY_API_KEY") ?: findProperty("heynaija.klipy.apiKey") as String?)?.trim().orEmpty()
-        resValue("string", "giphy_api_key", giphyApiKey)
-        resValue("string", "klipy_api_key", klipyApiKey)
     }
     packaging {
         resources {

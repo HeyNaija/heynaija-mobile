@@ -156,6 +156,7 @@ private fun Root(app: AppState) {
     // Coming back to the app: the unread count may have moved. A Gist is followed only while the app is on screen.
     LifecycleResumeEffect(Unit) {
         app.scope.launch { app.refreshMe() }
+        app.scope.launch { app.gifs.refreshKeys() }
         app.pushMayHaveChanged()
         app.gists.setForeground(true)
         onPauseOrDispose { app.gists.setForeground(false) }

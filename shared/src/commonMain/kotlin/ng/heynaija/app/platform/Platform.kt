@@ -40,9 +40,6 @@ class Platform(
     val keno: Boolean = false,
     /** The phone's own web browser, for pages the app has no screen for; null in tests. */
     val browser: WebBrowser? = null,
-    /** Provider keys for GIF search and KLIPY resolution, supplied at build time. */
-    val giphyApiKey: String = "",
-    val klipyApiKey: String = "",
 )
 
 /**

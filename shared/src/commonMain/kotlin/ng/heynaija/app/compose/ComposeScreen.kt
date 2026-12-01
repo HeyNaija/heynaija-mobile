@@ -461,8 +461,10 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     var field by remember { mutableStateOf(TextFieldValue(state.text)) }
     val mentions by viewModel.mentions.collectAsStateWithLifecycle()
     val gifsMaster = me.has("giphyGifs")
-    val giphyEnabled = gifsMaster && me.has("gifSearchGiphy") && app.gifs.hasGiphyKey
-    val klipyEnabled = gifsMaster && me.has("gifSearchKlipy") && app.gifs.hasKlipyKey
+    val gifKeys by app.gifs.keys.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { if (app.gifs.keys.value == null) app.gifs.refreshKeys() }
+    val giphyEnabled = gifsMaster && me.has("gifSearchGiphy") && gifKeys?.containsKey("giphy") == true
+    val klipyEnabled = gifsMaster && me.has("gifSearchKlipy") && gifKeys?.containsKey("klipy") == true
     var pickingGif by remember { mutableStateOf(false) }
     val dirty = state.text.isNotBlank() || state.images.isNotEmpty() || state.video != null || state.gif != null || state.poll != null
     LaunchedEffect(dirty) { onDraft(dirty) }

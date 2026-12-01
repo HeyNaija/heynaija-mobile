@@ -8,6 +8,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.FakeServer
 import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.NewGif
@@ -26,13 +28,13 @@ import ng.heynaija.app.api.Post
 class GifsTest {
     @Test
     fun giphyBuildsExpectedWebpAndStillUrlsAndRejectsInvalidIds() {
-        val webpClient = GifClient(giphyKey = "gkey", klipyKey = "", preferGif = false)
+        val webpClient = GifClient(askKeys = { mapOf("giphy" to "gkey") }, preferGif = false)
         val ready = assertIs<GifResolution.Ready>(webpClient.giphyResolution("abc123XYZ"))
         assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy.webp", ready.animatedUrl)
         assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy_s.gif", ready.stillUrl)
         assertEquals("GIPHY", ready.providerName)
 
-        val gifClient = GifClient(giphyKey = "gkey", klipyKey = "", preferGif = true)
+        val gifClient = GifClient(askKeys = { mapOf("giphy" to "gkey") }, preferGif = true)
         val gifReady = assertIs<GifResolution.Ready>(gifClient.giphyResolution("abc123XYZ"))
         assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy.gif", gifReady.animatedUrl)
 
@@ -73,7 +75,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
 
         client.resolveKlipyBatch(listOf("happy-dance-12--funny", "removed-gif--tag", "happy-dance-12--funny"))
         assertEquals(1, calls)
@@ -123,7 +125,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
         val page = client.searchKlipy("party", page = 1)
         assertEquals("high", filter)
         assertEquals(listOf("second-slug--tag", "first-slug"), page.items.map { it.id })
@@ -141,7 +143,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "gkey", klipyKey = "", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("giphy" to "gkey") }, engine = engine, preferGif = false)
         client.searchGiphy("dance", offset = 0)
         assertEquals("pg", rating)
     }
@@ -176,7 +178,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
         client.resolveKlipyBatch(listOf("cat--happy--1", "cat--sad--2", longSlug))
 
         val one = assertIs<GifResolution.Ready>(client.klipyCache.value["cat--happy--1"])
@@ -217,7 +219,7 @@ class GifsTest {
                 )
             }
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
         client.resolveKlipyBatch(listOf("dance-1"))
         assertIs<GifResolution.Failed>(client.klipyCache.value["dance-1"])
 
@@ -252,7 +254,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
 
         // A list's effect is cancelled when its screen closes or the next page arrives.
         val screen = launch { client.resolveKlipyBatch(listOf("dance-1"), forceRetry = true) }
@@ -269,6 +271,103 @@ class GifsTest {
         val cache = client.klipyCache.first { "dance-1" in it }
         assertIs<GifResolution.Ready>(cache["dance-1"])
         assertEquals(2, asked.size)
+    }
+
+    /** KLIPY answering every slug it is asked for, keeping each request's path in [asked]. */
+    private fun klipyServer(asked: MutableList<String>) = MockEngine { req ->
+        asked += req.url.encodedPath
+        val items = req.url.parameters["slugs"].orEmpty().split(",").joinToString(",") {
+            """{"slug":"$it","file":{"md":{"webp":{"url":"https://static.klipy.com/$it.webp","width":100,"height":100}}}}"""
+        }
+        respond(
+            content = """{"result":true,"data":{"data":[$items]}}""",
+            status = HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+        )
+    }
+
+    @Test
+    fun keysComeFromTheServerAndAnOlderServerHasNone() = runTest {
+        var answer = HttpStatusCode.OK to """{"keys":{"giphy":"g1","klipy":"k1"}}"""
+        val server = FakeServer { answer }
+        assertEquals(mapOf("giphy" to "g1", "klipy" to "k1"), server.api.gifSettings().keys)
+        assertEquals("/api/v1/gifs/settings", server.requests.single().url.encodedPath)
+
+        answer = HttpStatusCode.OK to """{"keys":{}}"""
+        assertEquals(emptyMap(), server.api.gifSettings().keys)
+        answer = HttpStatusCode.NotFound to """{"message":"Cannot GET /v1/gifs/settings","statusCode":404}"""
+        assertEquals(emptyMap(), server.api.gifSettings().keys)
+        answer = HttpStatusCode.InternalServerError to "{}"
+        assertFailsWith<ApiException> { server.api.gifSettings() }
+    }
+
+    @Test
+    fun keysAreAskedForOnceAndTheLastOnesAreKeptWhileTheServerCannotBeReached() = runTest {
+        var times = 0
+        var answer: () -> Map<String, String> = { mapOf("klipy" to "a key/1", "giphy" to " ") }
+        val asked = mutableListOf<String>()
+        val client = GifClient(askKeys = { times++; answer() }, engine = klipyServer(asked), preferGif = false)
+        assertNull(client.keys.value)
+
+        client.resolveKlipyBatch(listOf("one"))
+        client.resolveKlipyBatch(listOf("two"))
+        assertEquals(1, times)
+        assertEquals(mapOf("klipy" to "a key/1"), client.keys.value, "a blank key is no key")
+        assertEquals("/api/v1/a%20key%2F1/gifs/items", asked.first())
+
+        answer = { throw IllegalStateException("no connection") }
+        client.refreshKeys()
+        assertEquals(mapOf("klipy" to "a key/1"), client.keys.value)
+
+        answer = { mapOf("klipy" to "k2") }
+        client.refreshKeys()
+        client.resolveKlipyBatch(listOf("three"))
+        assertEquals("/api/v1/k2/gifs/items", asked.last())
+
+        client.forget()
+        assertNull(client.keys.value)
+        assertTrue(client.klipyCache.value.isEmpty())
+    }
+
+    @Test
+    fun klipyGifWaitsForTheKeysAndCanBeTriedAgainWhenTheyCannotBeAskedFor() = runTest {
+        var reachable = false
+        val asked = mutableListOf<String>()
+        val client = GifClient(
+            askKeys = { if (reachable) mapOf("klipy" to "k1") else throw IllegalStateException("no connection") },
+            engine = klipyServer(asked),
+            preferGif = false,
+        )
+        fun shown() = klipyResolution("dance-1", client.klipyCache.value, client.keys.value)
+        assertIs<GifResolution.Loading>(shown())
+
+        client.resolveKlipyBatch(listOf("dance-1"))
+        assertIs<GifResolution.Failed>(shown())
+        assertEquals(emptyList(), asked)
+
+        reachable = true
+        client.resolveKlipyBatch(listOf("dance-1"), forceRetry = true)
+        assertIs<GifResolution.Ready>(shown())
+    }
+
+    @Test
+    fun serverWithNoKlipyKeyAsksNoOneUntilItHasOne() = runTest {
+        var keys = mapOf("giphy" to "g1")
+        val asked = mutableListOf<String>()
+        val client = GifClient(askKeys = { keys }, engine = klipyServer(asked), preferGif = false)
+        fun shown() = klipyResolution("dance-1", client.klipyCache.value, client.keys.value)
+
+        client.resolveKlipyBatch(listOf("dance-1"))
+        assertIs<GifResolution.Unavailable>(shown())
+        assertFailsWith<IllegalStateException> { client.searchKlipy("dance") }
+        assertEquals(emptyList(), asked)
+
+        keys = mapOf("klipy" to "k1")
+        client.refreshKeys()
+        assertIs<GifResolution.Loading>(shown())
+        client.resolveKlipyBatch(listOf("dance-1"))
+        assertIs<GifResolution.Ready>(shown())
+        assertIs<GifResolution.Unavailable>(klipyResolution("../bad", client.klipyCache.value, client.keys.value))
     }
 
     @Test
@@ -298,7 +397,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val client = GifClient(askKeys = { mapOf("klipy" to "kkey") }, engine = engine, preferGif = false)
         val page = client.searchKlipy("test", page = 1)
         assertEquals(1, page.items.size)
         assertEquals(tooLong, page.items.single().id)
