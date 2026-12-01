@@ -160,7 +160,7 @@ fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
                 ) {
                     key(url, retryTick) {
                         AsyncImage(
-                            model = url,
+                            model = if (playing) url else stillOf(url),
                             contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
                             contentScale = if (hasDimensions) ContentScale.Crop else ContentScale.Fit,
                             onError = { loadError = true },
@@ -275,7 +275,7 @@ fun QuotedGifThumb(gif: PostGif, modifier: Modifier = Modifier) {
                 ) {
                     key(resolution.stillUrl, retryTick) {
                         AsyncImage(
-                            model = resolution.stillUrl,
+                            model = stillOf(resolution.stillUrl),
                             contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
                             contentScale = ContentScale.Crop,
                             onError = { loadError = true },

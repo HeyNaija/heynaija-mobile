@@ -106,6 +106,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.QuotedPostCard
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.stillOf
 
 /** The API counts characters as people see them (graphemes); a little under counts code points. */
 private const val TEXT_MAX = 1000
@@ -766,10 +767,12 @@ private fun Pill(label: String, onClick: () -> Unit) {
 @Composable
 private fun Images(images: List<DraftImage>, viewModel: ComposeViewModel) {
     val colors = HeyNaija.colors
+    val reducedMotion = rememberReducedMotion()
     Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (image in images) {
             Box(Modifier.size(110.dp).clip(Radii.control).background(colors.panel).border(1.dp, colors.line, Radii.control)) {
-                AsyncImage(image.picked.bytes, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                val bytes = image.picked.bytes
+                AsyncImage(if (reducedMotion) stillOf(bytes) else bytes, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 when {
                     image.failed != null -> Box(
                         Modifier.matchParentSize().background(Color(0xB3070D0B)).clickable { viewModel.retry(image) }.padding(8.dp),
@@ -804,7 +807,7 @@ private fun GifDraftCard(gif: DraftGif, viewModel: ComposeViewModel) {
                 .border(1.dp, colors.line, Radii.control),
         ) {
             AsyncImage(
-                model = if (reducedMotion) gif.stillUrl else gif.previewUrl,
+                model = if (reducedMotion) stillOf(gif.stillUrl) else gif.previewUrl,
                 contentDescription = gif.description.ifBlank { "Selected GIF" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),

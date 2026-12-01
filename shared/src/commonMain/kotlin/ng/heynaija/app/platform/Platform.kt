@@ -2,6 +2,7 @@ package ng.heynaija.app.platform
 
 import androidx.compose.runtime.Composable
 import coil3.ComponentRegistry
+import coil3.decode.Decoder
 
 /** Small strings kept between launches. */
 interface KeyValueStore {
@@ -73,13 +74,16 @@ expect fun rememberImagePicker(onPicked: (List<PickedImage>) -> Unit): (max: Int
 @Composable
 expect fun rememberShare(): (text: String) -> Unit
 
-/** Registers platform image decoders (e.g. Android's AnimatedImageDecoder / GifDecoder for GIFs and WebPs). */
+/** Registers the decoders that play GIFs and animated WebP: Coil's on Android, our own on iOS (IosAnimatedImage.kt). */
 expect fun ComponentRegistry.Builder.configurePlatformDecoders()
 
-/** Whether the platform can animate GIFs (true on Android; false on iOS until an animated decoder is added). */
+/** A decoder that takes the first frame of any of them, for where one must not move (ui/Still.kt). */
+expect fun stillDecoder(): Decoder.Factory
+
+/** Whether the platform can animate GIFs (true on Android and iOS). */
 expect val supportsGifAnimation: Boolean
 
-/** Whether the platform can animate WebP files (true on Android 9+, false on Android 7-8 and iOS). */
+/** Whether the platform can animate WebP files (true on iOS and Android 9+, false on Android 7-8). */
 expect val supportsAnimatedWebp: Boolean
 
 /** Whether the device asks for reduced motion (e.g. Android's animator scale 0, iOS Reduce Motion). */
