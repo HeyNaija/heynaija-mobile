@@ -183,8 +183,8 @@ class GifClient(
             val byBaseSlug = mutableMapOf<String, JsonObject>()
             for (item in items) {
                 val slug = item["slug"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
-                byExactSlug.putIfAbsent(slug, item)
-                byBaseSlug.putIfAbsent(klipyBaseSlug(slug), item)
+                byExactSlug.getOrPut(slug) { item }
+                byBaseSlug.getOrPut(klipyBaseSlug(slug)) { item }
             }
 
             val resolved = buildMap<String, GifResolution> {
