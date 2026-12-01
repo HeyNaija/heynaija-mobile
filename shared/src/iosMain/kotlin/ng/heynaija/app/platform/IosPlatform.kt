@@ -4,7 +4,7 @@ package ng.heynaija.app.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import coil3.ImageLoader
+import coil3.ComponentRegistry
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -70,7 +70,11 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
 private fun infoString(key: String): String =
     (NSBundle.mainBundle.objectForInfoDictionaryKey(key) as? String)?.trim().orEmpty()
 
-actual fun ImageLoader.Builder.configurePlatformDecoders(): ImageLoader.Builder = this
+actual fun ComponentRegistry.Builder.configurePlatformDecoders() {}
+
+actual val supportsGifAnimation: Boolean = false
+
+actual val supportsAnimatedWebp: Boolean = false
 
 @Composable
 actual fun rememberReducedMotion(): Boolean = remember { UIAccessibilityIsReduceMotionEnabled() }

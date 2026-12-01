@@ -5,12 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,24 +24,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostGif
 import ng.heynaija.app.media.GifResolution
 import ng.heynaija.app.media.isValidGifId
 import ng.heynaija.app.platform.rememberReducedMotion
+import ng.heynaija.app.platform.supportsGifAnimation
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 
@@ -61,7 +64,7 @@ fun ResolveKlipyGifs(posts: List<Post>) {
         }.distinct()
     }
     LaunchedEffect(klipyIds) {
-        if (klipyIds.isNotEmpty()) app.gifs.resolveKlipyBatch(klipyIds)
+        if (klipyIds.isNotEmpty()) app.gifs.resolveKlipyBatch(klipyIds, forceRetry = true)
     }
 }
 
@@ -71,7 +74,7 @@ private fun rememberGifResolution(gif: PostGif): GifResolution {
     val klipyCache by app.gifs.klipyCache.collectAsState()
     val provider = gif.provider.lowercase()
 
-    if (provider == "klipy" && isValidGifId(gif.id) && gif.id !in klipyCache) {
+    if (provider == "klipy" && isValidGifId("klipy", gif.id) && gif.id !in klipyCache) {
         // Fallback if rendered outside a list (for example, quoting a post in the composer).
         LaunchedEffect(gif.id) {
             app.gifs.resolveKlipyBatch(listOf(gif.id))
@@ -80,23 +83,37 @@ private fun rememberGifResolution(gif: PostGif): GifResolution {
 
     return when (provider) {
         "giphy" -> app.gifs.giphyResolution(gif.id)
-        "klipy" -> if (!isValidGifId(gif.id)) GifResolution.Unavailable else klipyCache[gif.id] ?: GifResolution.Loading
+        "klipy" -> if (!isValidGifId("klipy", gif.id)) GifResolution.Unavailable else klipyCache[gif.id] ?: GifResolution.Loading
         else -> GifResolution.Unavailable
     }
 }
 
 @Composable
 fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
+    val app = LocalApp.current
     val colors = HeyNaija.colors
     val reducedMotion = rememberReducedMotion()
+    val canAnimate = supportsGifAnimation
     val resolution = rememberGifResolution(gif)
-    var playing by remember(gif.provider, gif.id, reducedMotion) { mutableStateOf(!reducedMotion) }
-    var failed by remember(gif.provider, gif.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var playing by remember(gif.provider, gif.id, reducedMotion, canAnimate) {
+        mutableStateOf(canAnimate && !reducedMotion)
+    }
+    var loadError by remember(gif.provider, gif.id) { mutableStateOf(false) }
+    var retryTick by remember(gif.provider, gif.id) { mutableStateOf(0) }
     var showAlt by remember { mutableStateOf(false) }
 
     when {
-        resolution is GifResolution.Unavailable || failed -> {
+        resolution is GifResolution.Unavailable -> {
             GifUnavailableBox(modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        }
+        resolution is GifResolution.Failed -> {
+            GifRetryBox(
+                modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                onRetry = {
+                    scope.launch { app.gifs.resolveKlipyBatch(listOf(gif.id), forceRetry = true) }
+                },
+            )
         }
         resolution is GifResolution.Loading -> {
             Box(
@@ -111,65 +128,80 @@ fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
             }
         }
         resolution is GifResolution.Ready -> {
-            val ratio = if (resolution.width > 0 && resolution.height > 0) {
+            val hasDimensions = resolution.width > 0 && resolution.height > 0
+            val ratio = if (hasDimensions) {
                 (resolution.width.toFloat() / resolution.height.toFloat()).coerceIn(VideoNarrowest, 2f)
             } else {
-                16f / 9f
+                4f / 3f
             }
             val url = if (playing) resolution.animatedUrl else resolution.stillUrl
-            Box(
-                modifier
-                    .fillMaxWidth()
-                    .heightIn(max = MediaMaxHeight)
-                    .aspectRatio(ratio)
-                    .clip(Radii.control)
-                    .background(colors.panel)
-                    .border(1.dp, colors.line, Radii.control)
-                    .clickable { playing = !playing },
-            ) {
-                AsyncImage(
-                    model = url,
-                    contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
-                    contentScale = ContentScale.Crop,
-                    onError = { failed = true },
-                    modifier = Modifier.matchParentSize(),
+            LaunchedEffect(url) { loadError = false }
+
+            if (loadError) {
+                GifRetryBox(
+                    modifier = modifier.mediaFrame(ratio),
+                    onRetry = {
+                        loadError = false
+                        retryTick++
+                    },
                 )
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            } else {
+                Box(
+                    modifier
+                        .mediaFrame(ratio)
+                        .clip(Radii.control)
+                        .background(colors.panel)
+                        .border(1.dp, colors.line, Radii.control)
+                        .let { base -> if (canAnimate) base.clickable { playing = !playing } else base },
                 ) {
-                    GifPill("GIF via ${resolution.providerName}")
-                    if (gif.alt.isNotBlank()) {
-                        GifPill(
-                            label = "ALT",
-                            modifier = Modifier.clickable { showAlt = true },
+                    key(url, retryTick) {
+                        AsyncImage(
+                            model = url,
+                            contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
+                            contentScale = if (hasDimensions) ContentScale.Crop else ContentScale.Fit,
+                            onError = { loadError = true },
+                            modifier = Modifier.matchParentSize(),
                         )
                     }
-                }
-                Row(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xB8070D0B))
-                        .clickable { playing = !playing }
-                        .semantics { contentDescription = if (playing) "Pause GIF" else "Play GIF" }
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        if (playing) Icons.Pause else Icons.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = Color(0xFFEEF4F0),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        if (playing) "Pause" else "Play",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFEEF4F0),
-                    )
+                    Row(
+                        Modifier.align(Alignment.BottomStart).padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GifPill("GIF via ${resolution.providerName}")
+                        if (gif.alt.isNotBlank()) {
+                            GifPill(
+                                label = "ALT",
+                                modifier = Modifier.clickable { showAlt = true },
+                            )
+                        }
+                    }
+                    if (canAnimate) {
+                        Row(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.scrim)
+                                .clickable { playing = !playing }
+                                .semantics { contentDescription = if (playing) "Pause GIF" else "Play GIF" }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (playing) Icons.Pause else Icons.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp),
+                                tint = colors.onScrim,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (playing) "Pause" else "Play",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onScrim,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -190,13 +222,24 @@ fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
 /** Quoted posts always display a still frame of the GIF. */
 @Composable
 fun QuotedGifThumb(gif: PostGif, modifier: Modifier = Modifier) {
+    val app = LocalApp.current
     val colors = HeyNaija.colors
     val resolution = rememberGifResolution(gif)
-    var failed by remember(gif.provider, gif.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var loadError by remember(gif.provider, gif.id) { mutableStateOf(false) }
+    var retryTick by remember(gif.provider, gif.id) { mutableStateOf(0) }
 
     when {
-        resolution is GifResolution.Unavailable || failed -> {
+        resolution is GifResolution.Unavailable -> {
             GifUnavailableBox(modifier.fillMaxWidth().height(120.dp))
+        }
+        resolution is GifResolution.Failed -> {
+            GifRetryBox(
+                modifier = modifier.fillMaxWidth().height(120.dp),
+                onRetry = {
+                    scope.launch { app.gifs.resolveKlipyBatch(listOf(gif.id), forceRetry = true) }
+                },
+            )
         }
         resolution is GifResolution.Loading -> {
             Box(
@@ -210,24 +253,36 @@ fun QuotedGifThumb(gif: PostGif, modifier: Modifier = Modifier) {
             }
         }
         resolution is GifResolution.Ready -> {
-            Box(
-                modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .clip(Radii.control)
-                    .background(colors.line),
-            ) {
-                AsyncImage(
-                    model = resolution.stillUrl,
-                    contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
-                    contentScale = ContentScale.Crop,
-                    onError = { failed = true },
-                    modifier = Modifier.matchParentSize(),
+            if (loadError) {
+                GifRetryBox(
+                    modifier = modifier.fillMaxWidth().height(120.dp),
+                    onRetry = {
+                        loadError = false
+                        retryTick++
+                    },
                 )
-                GifPill(
-                    "GIF via ${resolution.providerName}",
-                    Modifier.align(Alignment.BottomStart).padding(6.dp),
-                )
+            } else {
+                Box(
+                    modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .clip(Radii.control)
+                        .background(colors.line),
+                ) {
+                    key(resolution.stillUrl, retryTick) {
+                        AsyncImage(
+                            model = resolution.stillUrl,
+                            contentDescription = gif.alt.ifBlank { "GIF via ${resolution.providerName}" },
+                            contentScale = ContentScale.Crop,
+                            onError = { loadError = true },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                    GifPill(
+                        "GIF via ${resolution.providerName}",
+                        Modifier.align(Alignment.BottomStart).padding(6.dp),
+                    )
+                }
             }
         }
     }
@@ -248,14 +303,35 @@ private fun GifUnavailableBox(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun GifRetryBox(modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    val colors = HeyNaija.colors
+    Column(
+        modifier
+            .clip(Radii.control)
+            .background(colors.panel)
+            .border(1.dp, colors.line, Radii.control)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Could not load this GIF", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+        Spacer(Modifier.height(4.dp))
+        TextButton(onClick = onRetry) {
+            Text("Try again")
+        }
+    }
+}
+
+@Composable
 private fun GifPill(label: String, modifier: Modifier = Modifier) {
+    val colors = HeyNaija.colors
     Text(
         label,
         modifier
             .clip(CircleShape)
-            .background(Color(0xB8070D0B))
+            .background(colors.scrim)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall,
-        color = Color(0xFFEEF4F0),
+        color = colors.onScrim,
     )
 }

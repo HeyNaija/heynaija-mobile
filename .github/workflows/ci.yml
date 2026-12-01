@@ -32,6 +32,9 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > androidApp/google-services.json; fi
       - name: Test the shared code and build the Android app
+        env:
+          HEYNAIJA_GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
+          HEYNAIJA_KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
         run: ./gradlew :shared:testAndroidHostTest :androidApp:assembleDebug
 
   ios:

@@ -205,6 +205,17 @@ On a computer instead: the same four settings as `heynaija.upload.keystore`,
 `heynaija.upload.key_password` in `~/.gradle/gradle.properties`, then
 `./gradlew :androidApp:bundleRelease -PversionCode=<n>`.
 
+## GIF provider keys
+
+- **Android:** set the `GIPHY_API_KEY` and `KLIPY_API_KEY` secrets in GitHub
+  Actions (the `Release` and `CI` workflows pass them as
+  `HEYNAIJA_GIPHY_API_KEY` and `HEYNAIJA_KLIPY_API_KEY`), or set
+  `heynaija.giphy.apiKey` and `heynaija.klipy.apiKey` in
+  `~/.gradle/gradle.properties` for local builds.
+- **iOS:** `iosApp/iosApp/Info.plist` reads `$(GIPHY_API_KEY)` and
+  `$(KLIPY_API_KEY)`. Override them in Xcode build settings (or an untracked
+  `.xcconfig`) before archiving; leave `Config.xcconfig` blank in git.
+
 ## Age checks
 
 Some places' laws (Texas's so far, with Utah's and Louisiana's to follow) make an

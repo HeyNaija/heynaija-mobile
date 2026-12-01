@@ -138,8 +138,10 @@ fun App(platform: Platform) = App(remember { AppState(platform).also { it.start(
 fun App(app: AppState) {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
-            .components { add(KtorNetworkFetcherFactory()) }
-            .configurePlatformDecoders()
+            .components {
+                add(KtorNetworkFetcherFactory())
+                configurePlatformDecoders()
+            }
             .crossfade(true)
             .build()
     }

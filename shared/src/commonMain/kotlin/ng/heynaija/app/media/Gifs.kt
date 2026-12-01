@@ -9,6 +9,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.http.isSuccess
+import io.ktor.http.parseUrl
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,25 +21,37 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import ng.heynaija.app.platform.supportsAnimatedWebp
 
 private const val GIPHY_BASE = "https://api.giphy.com/v1/gifs"
 private const val KLIPY_BASE = "https://api.klipy.com/api/v1"
 private const val CACHE_LIMIT = 500
 private const val SEARCH_LIMIT = 24
-private val VALID_GIF_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
+private val VALID_GIPHY_ID = Regex("^[A-Za-z0-9]{1,32}$")
+private val VALID_KLIPY_ID = Regex("^[A-Za-z0-9_-]{1,200}$")
 
-/** Validates a GIF identifier before placing it into a URL path or query. */
-fun isValidGifId(id: String): Boolean = VALID_GIF_ID.matches(id)
+/** Validates a GIF identifier before placing it into a URL path or query, matching the API's registry. */
+fun isValidGifId(provider: String, id: String): Boolean = when (provider.lowercase()) {
+    "giphy" -> VALID_GIPHY_ID.matches(id)
+    "klipy" -> VALID_KLIPY_ID.matches(id)
+    else -> false
+}
 
 /** KLIPY's `/gifs/items` answer drops the `--tag` suffix that ends a stored id. */
-fun klipyBaseSlug(id: String): String = id.substringBefore("--")
+fun klipyBaseSlug(id: String): String = id.substringBeforeLast("--")
 
 private fun safeHttpsUrl(url: String?): String? = url?.trim()?.takeIf { it.startsWith("https://") }
+
+private fun safeKlipyUrl(url: String?): String? {
+    val trimmed = url?.trim()?.takeIf { it.startsWith("https://") } ?: return null
+    val host = parseUrl(trimmed)?.host?.lowercase() ?: return null
+    return trimmed.takeIf { host == "klipy.com" || host.endsWith(".klipy.com") }
+}
 
 sealed interface GifResolution {
     data object Loading : GifResolution
@@ -50,6 +63,7 @@ sealed interface GifResolution {
         val providerName: String,
     ) : GifResolution
 
+    data object Failed : GifResolution
     data object Unavailable : GifResolution
 }
 
@@ -62,6 +76,7 @@ data class GifSearchItem(
     val fullUrl: String,
     val width: Int,
     val height: Int,
+    val canPost: Boolean = true,
 )
 
 data class GifSearchPage(
@@ -80,6 +95,7 @@ class GifClient(
     private val giphyKey: String,
     private val klipyKey: String,
     engine: HttpClientEngine? = null,
+    private val preferGif: Boolean = !supportsAnimatedWebp,
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val client = engine?.let { HttpClient(it) { setUp() } } ?: HttpClient { setUp() }
@@ -101,9 +117,10 @@ class GifClient(
     val klipyCache: StateFlow<Map<String, GifResolution>> = _klipyCache.asStateFlow()
 
     fun giphyResolution(id: String): GifResolution {
-        if (!isValidGifId(id)) return GifResolution.Unavailable
+        if (!isValidGifId("giphy", id)) return GifResolution.Unavailable
+        val ext = if (preferGif) "gif" else "webp"
         return GifResolution.Ready(
-            animatedUrl = "https://media1.giphy.com/media/$id/giphy.webp",
+            animatedUrl = "https://media1.giphy.com/media/$id/giphy.$ext",
             stillUrl = "https://media1.giphy.com/media/$id/giphy_s.gif",
             providerName = "GIPHY",
         )
@@ -113,20 +130,20 @@ class GifClient(
      * Resolves all uncached KLIPY [ids] for a screen in one `gifs/items?slugs=...`
      * request. Invalid IDs are marked [GifResolution.Unavailable] immediately.
      */
-    suspend fun resolveKlipyBatch(ids: Collection<String>) {
+    suspend fun resolveKlipyBatch(ids: Collection<String>, forceRetry: Boolean = false) {
         val unique = ids.distinct()
         if (unique.isEmpty()) return
 
         val toFetch = mutex.withLock {
             val cached = _klipyCache.value
-            val invalid = unique.filter { !isValidGifId(it) && it !in cached }
+            val invalid = unique.filter { !isValidGifId("klipy", it) && it !in cached }
             if (invalid.isNotEmpty()) {
                 _klipyCache.update { map ->
                     trimCache(map + invalid.associateWith { GifResolution.Unavailable })
                 }
             }
             if (!hasKlipyKey) {
-                val missing = unique.filter { isValidGifId(it) && it !in cached }
+                val missing = unique.filter { isValidGifId("klipy", it) && it !in cached }
                 if (missing.isNotEmpty()) {
                     _klipyCache.update { map ->
                         trimCache(map + missing.associateWith { GifResolution.Unavailable })
@@ -134,7 +151,11 @@ class GifClient(
                 }
                 return
             }
-            unique.filter { isValidGifId(it) && it !in cached && it !in inFlight }.also {
+            unique.filter { id ->
+                isValidGifId("klipy", id) &&
+                    id !in inFlight &&
+                    (id !in cached || (forceRetry && cached[id] is GifResolution.Failed))
+            }.also {
                 inFlight.addAll(it)
             }
         }
@@ -145,19 +166,31 @@ class GifClient(
             val response = client.get("$KLIPY_BASE/$klipyKey/gifs/items") {
                 parameter("slugs", toFetch.joinToString(","))
             }
-            if (!response.status.isSuccess()) return
+            if (!response.status.isSuccess()) {
+                markKlipyFailed(toFetch)
+                return
+            }
             val root = response.body<JsonObject>()
-            val items = extractKlipyArray(root)
+            if (root["result"]?.jsonPrimitive?.booleanOrNull != true) {
+                markKlipyFailed(toFetch)
+                return
+            }
+            val items = extractKlipyArray(root) ?: run {
+                markKlipyFailed(toFetch)
+                return
+            }
+            val byExactSlug = mutableMapOf<String, JsonObject>()
             val byBaseSlug = mutableMapOf<String, JsonObject>()
             for (item in items) {
                 val slug = item["slug"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
-                byBaseSlug[klipyBaseSlug(slug)] = item
+                byExactSlug.putIfAbsent(slug, item)
+                byBaseSlug.putIfAbsent(klipyBaseSlug(slug), item)
             }
 
             val resolved = buildMap<String, GifResolution> {
                 for (id in toFetch) {
-                    val obj = byBaseSlug[klipyBaseSlug(id)]
-                    put(id, obj?.let(::parseKlipyResolution) ?: GifResolution.Unavailable)
+                    val obj = byExactSlug[id] ?: byBaseSlug[klipyBaseSlug(id)]
+                    put(id, obj?.let { parseKlipyResolution(it, preferGif) } ?: GifResolution.Unavailable)
                 }
             }
 
@@ -165,9 +198,17 @@ class GifClient(
                 _klipyCache.update { map -> trimCache(map + resolved) }
             }
         } catch (_: Exception) {
-            // Leave uncached on transient network failure so a screen retry can resolve them.
+            markKlipyFailed(toFetch)
         } finally {
             mutex.withLock { inFlight.removeAll(toFetch.toSet()) }
+        }
+    }
+
+    private suspend fun markKlipyFailed(ids: List<String>) {
+        mutex.withLock {
+            _klipyCache.update { map ->
+                trimCache(map + ids.associateWith { GifResolution.Failed })
+            }
         }
     }
 
@@ -179,22 +220,26 @@ class GifClient(
             if (query.isNotBlank()) parameter("q", query.trim())
             parameter("limit", SEARCH_LIMIT)
             parameter("offset", offset.coerceAtLeast(0))
-            parameter("rating", "pg-13")
+            parameter("rating", "pg")
         }
         if (!response.status.isSuccess()) error("Could not load GIPHY GIFs (${response.status.value}).")
         val root = response.body<JsonObject>()
         val data = (root["data"] as? JsonArray).orEmpty()
+        val ext = if (preferGif) "gif" else "webp"
         val items = data.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
-            val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf(::isValidGifId) ?: return@mapNotNull null
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val images = obj["images"] as? JsonObject ?: return@mapNotNull null
             val fixed = images["fixed_width"] as? JsonObject
             val still = images["fixed_width_still"] as? JsonObject ?: images["480w_still"] as? JsonObject
-            val previewUrl = safeHttpsUrl(
+            val previewRaw = if (preferGif) {
+                fixed?.get("url")?.jsonPrimitive?.contentOrNull
+            } else {
                 fixed?.get("webp")?.jsonPrimitive?.contentOrNull
-                    ?: fixed?.get("url")?.jsonPrimitive?.contentOrNull,
-            ) ?: "https://media1.giphy.com/media/$id/giphy.webp"
+                    ?: fixed?.get("url")?.jsonPrimitive?.contentOrNull
+            }
+            val previewUrl = safeHttpsUrl(previewRaw) ?: "https://media1.giphy.com/media/$id/giphy.$ext"
             val stillUrl = safeHttpsUrl(still?.get("url")?.jsonPrimitive?.contentOrNull)
                 ?: "https://media1.giphy.com/media/$id/giphy_s.gif"
             val w = fixed?.get("width")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
@@ -207,9 +252,10 @@ class GifClient(
                 title = title,
                 previewUrl = previewUrl,
                 stillUrl = stillUrl,
-                fullUrl = "https://media1.giphy.com/media/$id/giphy.webp",
+                fullUrl = "https://media1.giphy.com/media/$id/giphy.$ext",
                 width = w.coerceAtLeast(1),
                 height = h.coerceAtLeast(1),
+                canPost = isValidGifId("giphy", id),
             )
         }
         val pagination = root["pagination"] as? JsonObject
@@ -230,9 +276,9 @@ class GifClient(
         }
         if (!response.status.isSuccess()) error("Could not load KLIPY GIFs (${response.status.value}).")
         val root = response.body<JsonObject>()
-        val data = extractKlipyArray(root)
+        val data = extractKlipyArray(root).orEmpty()
         // Preserve KLIPY's exact ordering.
-        val items = data.mapNotNull(::parseKlipySearchItem)
+        val items = data.mapNotNull { parseKlipySearchItem(it, preferGif) }
         val dataObj = root["data"] as? JsonObject
         val meta = root["meta"] as? JsonObject
         val hasNext = dataObj?.get("has_next")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
@@ -254,22 +300,23 @@ class GifClient(
     }
 }
 
-private fun extractKlipyArray(root: JsonObject): List<JsonObject> {
-    val dataEl: JsonElement = root["data"] ?: return emptyList()
+private fun extractKlipyArray(root: JsonObject): List<JsonObject>? {
+    val dataEl: JsonElement = root["data"] ?: return null
     val array = when (dataEl) {
         is JsonArray -> dataEl
-        is JsonObject -> (dataEl["data"] as? JsonArray) ?: (dataEl["items"] as? JsonArray) ?: JsonArray(emptyList())
-        else -> JsonArray(emptyList())
+        is JsonObject -> (dataEl["data"] as? JsonArray) ?: (dataEl["items"] as? JsonArray) ?: return null
+        else -> return null
     }
     return array.mapNotNull { it as? JsonObject }
 }
 
-private fun parseKlipyResolution(obj: JsonObject): GifResolution? {
+private fun parseKlipyResolution(obj: JsonObject, preferGif: Boolean): GifResolution? {
     val files = (obj["file"] as? JsonObject) ?: (obj["files"] as? JsonObject) ?: return null
+    val animFormats = if (preferGif) listOf("gif", "webp") else listOf("webp", "gif")
     val animated = pickMediaVariant(
         files,
         tiers = listOf("md", "hd", "sd", "sm", "xs"),
-        formats = listOf("webp", "gif"),
+        formats = animFormats,
     ) ?: return null
     val still = pickMediaVariant(
         files,
@@ -285,20 +332,21 @@ private fun parseKlipyResolution(obj: JsonObject): GifResolution? {
     )
 }
 
-private fun parseKlipySearchItem(obj: JsonObject): GifSearchItem? {
+private fun parseKlipySearchItem(obj: JsonObject, preferGif: Boolean): GifSearchItem? {
     val id = (obj["slug"]?.jsonPrimitive?.contentOrNull ?: obj["id"]?.jsonPrimitive?.contentOrNull)
-        ?.takeIf(::isValidGifId) ?: return null
+        ?.takeIf { it.isNotBlank() } ?: return null
     val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
     val files = (obj["file"] as? JsonObject) ?: (obj["files"] as? JsonObject) ?: return null
+    val animFormats = if (preferGif) listOf("gif", "webp") else listOf("webp", "gif")
     val preview = pickMediaVariant(
         files,
         tiers = listOf("sm", "sd", "md", "xs", "hd"),
-        formats = listOf("webp", "gif"),
+        formats = animFormats,
     ) ?: return null
     val full = pickMediaVariant(
         files,
         tiers = listOf("md", "hd", "sd", "sm"),
-        formats = listOf("webp", "gif"),
+        formats = animFormats,
     ) ?: preview
     val still = pickMediaVariant(
         files,
@@ -314,6 +362,7 @@ private fun parseKlipySearchItem(obj: JsonObject): GifSearchItem? {
         fullUrl = full.url,
         width = preview.width.coerceAtLeast(1),
         height = preview.height.coerceAtLeast(1),
+        canPost = isValidGifId("klipy", id),
     )
 }
 
@@ -324,7 +373,7 @@ private fun pickMediaVariant(files: JsonObject, tiers: List<String>, formats: Li
         val tierObj = files[tier] as? JsonObject ?: continue
         for (format in formats) {
             val fmtObj = tierObj[format] as? JsonObject ?: continue
-            val url = safeHttpsUrl(fmtObj["url"]?.jsonPrimitive?.contentOrNull) ?: continue
+            val url = safeKlipyUrl(fmtObj["url"]?.jsonPrimitive?.contentOrNull) ?: continue
             val w = fmtObj["width"]?.jsonPrimitive?.intOrNull ?: 0
             val h = fmtObj["height"]?.jsonPrimitive?.intOrNull ?: 0
             return MediaVariant(url = url, width = w, height = h)

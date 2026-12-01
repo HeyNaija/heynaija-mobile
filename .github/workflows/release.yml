@@ -38,6 +38,8 @@ jobs:
           HEYNAIJA_UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
           HEYNAIJA_UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
           HEYNAIJA_UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          HEYNAIJA_GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
+          HEYNAIJA_KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
         # Play wants a higher version code for every upload: this workflow's run number.
         run: ./gradlew :androidApp:bundleRelease -PversionCode=${{ github.run_number }}
       - name: Check it is signed

@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,22 +42,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.media.GifSearchItem
 import ng.heynaija.app.platform.rememberReducedMotion
-import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Icons
@@ -87,73 +90,78 @@ fun GifPickerSheet(
 
     var provider by remember(providers) { mutableStateOf(providers.first()) }
     var query by remember { mutableStateOf("") }
+    var submittedQuery by remember { mutableStateOf("") }
     var items by remember { mutableStateOf<List<GifSearchItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(false) }
     var pageOrOffset by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
+    var searchRun by remember { mutableStateOf(0) }
+    var loadMoreJob by remember { mutableStateOf<Job?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(provider, query, retryTick) {
-        if (query.isNotBlank()) delay(350)
+    LaunchedEffect(provider, submittedQuery, retryTick) {
+        loadMoreJob?.cancel()
+        loadMoreJob = null
+        val run = ++searchRun
         loading = true
         loadingMore = false
         error = null
         items = emptyList()
         hasMore = false
         pageOrOffset = if (provider == GifProvider.KLIPY) 1 else 0
+        gridState.scrollToItem(0)
         try {
             val result = when (provider) {
-                GifProvider.GIPHY -> app.gifs.searchGiphy(query, offset = 0)
-                GifProvider.KLIPY -> app.gifs.searchKlipy(query, page = 1)
+                GifProvider.GIPHY -> app.gifs.searchGiphy(submittedQuery, offset = 0)
+                GifProvider.KLIPY -> app.gifs.searchKlipy(submittedQuery, page = 1)
             }
-            items = result.items
+            if (run != searchRun) return@LaunchedEffect
+            items = result.items.distinctBy { it.id }
             hasMore = result.hasMore
             pageOrOffset = if (provider == GifProvider.KLIPY) 2 else result.items.size
+            loading = false
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            error = reasonOf(e) ?: e.message ?: "Could not load GIFs. Check your connection and try again."
-        } finally {
+        } catch (_: Exception) {
+            if (run != searchRun) return@LaunchedEffect
+            error = "Could not load GIFs from ${provider.label}. Check your connection and try again."
             loading = false
         }
     }
 
     fun loadMore() {
         if (loading || loadingMore || !hasMore) return
-        scope.launch {
+        val run = searchRun
+        val activeProvider = provider
+        val activeQuery = submittedQuery
+        val nextCursor = pageOrOffset
+        loadMoreJob = scope.launch {
             loadingMore = true
             try {
-                val result = when (provider) {
-                    GifProvider.GIPHY -> app.gifs.searchGiphy(query, offset = pageOrOffset)
-                    GifProvider.KLIPY -> app.gifs.searchKlipy(query, page = pageOrOffset)
+                val result = when (activeProvider) {
+                    GifProvider.GIPHY -> app.gifs.searchGiphy(activeQuery, offset = nextCursor)
+                    GifProvider.KLIPY -> app.gifs.searchKlipy(activeQuery, page = nextCursor)
                 }
+                if (run != searchRun) return@launch
                 val existingIds = items.asSequence().map { it.id }.toSet()
-                val fresh = result.items.filterNot { it.id in existingIds }
+                val fresh = result.items.distinctBy { it.id }.filterNot { it.id in existingIds }
                 items = items + fresh
                 hasMore = result.hasMore && fresh.isNotEmpty()
-                pageOrOffset = if (provider == GifProvider.KLIPY) pageOrOffset + 1 else pageOrOffset + result.items.size
+                pageOrOffset = if (activeProvider == GifProvider.KLIPY) nextCursor + 1 else nextCursor + result.items.size
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Keep existing results visible if pagination fails.
             } finally {
-                loadingMore = false
+                if (run == searchRun) loadingMore = false
             }
-        }
-    }
-
-    LaunchedEffect(gridState, items.size, hasMore) {
-        snapshotFlow {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisible >= items.size - 6
-        }.collect { nearEnd ->
-            if (nearEnd && hasMore && !loading && !loadingMore) loadMore()
         }
     }
 
@@ -189,13 +197,24 @@ fun GifPickerSheet(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboard?.hide()
+                                val next = query.trim()
+                                if (next == submittedQuery) retryTick++ else submittedQuery = next
+                            },
+                        ),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
                         cursorBrush = SolidColor(colors.accent),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(onClick = {
+                        query = ""
+                        if (submittedQuery.isNotEmpty()) submittedQuery = ""
+                    }) {
                         Icon(Icons.Close, "Clear search", Modifier.size(18.dp), tint = colors.muted)
                     }
                 }
@@ -255,7 +274,7 @@ fun GifPickerSheet(
                     items.isEmpty() -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                if (query.isBlank()) "No GIFs right now." else "No GIFs match \"${query.trim()}\".",
+                                if (submittedQuery.isBlank()) "No GIFs right now." else "No GIFs match \"$submittedQuery\".",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.muted,
                             )
@@ -278,7 +297,8 @@ fun GifPickerSheet(
                                         .aspectRatio(ratio)
                                         .clip(Radii.control)
                                         .background(colors.panel)
-                                        .clickable {
+                                        .alpha(if (item.canPost) 1f else 0.45f)
+                                        .clickable(enabled = item.canPost) {
                                             onPick(item)
                                             onDismiss()
                                         },
@@ -296,6 +316,21 @@ fun GifPickerSheet(
                                     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                                         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.accent)
                                     }
+                                }
+                            } else if (hasMore) {
+                                item(span = { GridItemSpan(2) }) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        SecondaryButton("More", onClick = ::loadMore)
+                                    }
+                                }
+                            }
+                            item(span = { GridItemSpan(2) }) {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "Powered by ${provider.label}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.muted,
+                                    )
                                 }
                             }
                         }

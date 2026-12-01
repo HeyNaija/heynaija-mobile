@@ -10,7 +10,7 @@ import android.util.Base64
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import coil3.ImageLoader
+import coil3.ComponentRegistry
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import java.security.KeyStore
@@ -44,13 +44,18 @@ private fun stringResource(context: Context, name: String): String {
     return if (id != 0) context.getString(id).trim() else ""
 }
 
-actual fun ImageLoader.Builder.configurePlatformDecoders(): ImageLoader.Builder = components {
+actual fun ComponentRegistry.Builder.configurePlatformDecoders() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         add(AnimatedImageDecoder.Factory())
     } else {
         add(GifDecoder.Factory())
     }
 }
+
+actual val supportsGifAnimation: Boolean = true
+
+actual val supportsAnimatedWebp: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
 @Composable
 actual fun rememberReducedMotion(): Boolean {

@@ -22,14 +22,20 @@ import ng.heynaija.app.api.Post
 class GifsTest {
     @Test
     fun giphyBuildsExpectedWebpAndStillUrlsAndRejectsInvalidIds() {
-        val client = GifClient(giphyKey = "gkey", klipyKey = "")
-        val ready = assertIs<GifResolution.Ready>(client.giphyResolution("abc123_XYZ"))
-        assertEquals("https://media1.giphy.com/media/abc123_XYZ/giphy.webp", ready.animatedUrl)
-        assertEquals("https://media1.giphy.com/media/abc123_XYZ/giphy_s.gif", ready.stillUrl)
+        val webpClient = GifClient(giphyKey = "gkey", klipyKey = "", preferGif = false)
+        val ready = assertIs<GifResolution.Ready>(webpClient.giphyResolution("abc123XYZ"))
+        assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy.webp", ready.animatedUrl)
+        assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy_s.gif", ready.stillUrl)
         assertEquals("GIPHY", ready.providerName)
 
-        assertIs<GifResolution.Unavailable>(client.giphyResolution("../bad"))
-        assertIs<GifResolution.Unavailable>(client.giphyResolution("bad/id"))
+        val gifClient = GifClient(giphyKey = "gkey", klipyKey = "", preferGif = true)
+        val gifReady = assertIs<GifResolution.Ready>(gifClient.giphyResolution("abc123XYZ"))
+        assertEquals("https://media1.giphy.com/media/abc123XYZ/giphy.gif", gifReady.animatedUrl)
+
+        assertIs<GifResolution.Unavailable>(webpClient.giphyResolution("../bad"))
+        assertIs<GifResolution.Unavailable>(webpClient.giphyResolution("bad/id"))
+        assertIs<GifResolution.Unavailable>(webpClient.giphyResolution("bad_id"))
+        assertIs<GifResolution.Unavailable>(webpClient.giphyResolution("a".repeat(33)))
     }
 
     @Test
@@ -63,7 +69,7 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine)
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
 
         client.resolveKlipyBatch(listOf("happy-dance-12--funny", "removed-gif--tag", "happy-dance-12--funny"))
         assertEquals(1, calls)
@@ -113,11 +119,146 @@ class GifsTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine)
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
         val page = client.searchKlipy("party", page = 1)
         assertEquals("high", filter)
         assertEquals(listOf("second-slug--tag", "first-slug"), page.items.map { it.id })
         assertFalse(page.hasMore)
+    }
+
+    @Test
+    fun giphySearchUsesPgRating() = runTest {
+        var rating: String? = null
+        val engine = MockEngine { req ->
+            rating = req.url.parameters["rating"]
+            respond(
+                content = """{"data":[],"pagination":{"total_count":0,"count":0}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = GifClient(giphyKey = "gkey", klipyKey = "", engine = engine, preferGif = false)
+        client.searchGiphy("dance", offset = 0)
+        assertEquals("pg", rating)
+    }
+
+    @Test
+    fun klipyMatchesExactSlugFirstAndCutsAtLastDoubleDash() = runTest {
+        val longSlug = "a".repeat(150)
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "result": true,
+                      "data": {
+                        "data": [
+                          {
+                            "slug": "cat--happy--1",
+                            "file": { "md": { "webp": { "url": "https://static.klipy.com/one.webp", "width": 100, "height": 100 } } }
+                          },
+                          {
+                            "slug": "cat--sad--2",
+                            "file": { "md": { "webp": { "url": "https://static.klipy.com/two.webp", "width": 100, "height": 100 } } }
+                          },
+                          {
+                            "slug": "$longSlug",
+                            "file": { "md": { "webp": { "url": "https://static.klipy.com/long.webp", "width": 100, "height": 100 } } }
+                          }
+                        ]
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        client.resolveKlipyBatch(listOf("cat--happy--1", "cat--sad--2", longSlug))
+
+        val one = assertIs<GifResolution.Ready>(client.klipyCache.value["cat--happy--1"])
+        val two = assertIs<GifResolution.Ready>(client.klipyCache.value["cat--sad--2"])
+        val longRes = assertIs<GifResolution.Ready>(client.klipyCache.value[longSlug])
+        assertEquals("https://static.klipy.com/one.webp", one.animatedUrl)
+        assertEquals("https://static.klipy.com/two.webp", two.animatedUrl)
+        assertEquals("https://static.klipy.com/long.webp", longRes.animatedUrl)
+    }
+
+    @Test
+    fun klipyMarksFailedOnErrorOrFalseResultAndRetriesWhenForced() = runTest {
+        var attempt = 0
+        val engine = MockEngine {
+            attempt++
+            when (attempt) {
+                1 -> respond(
+                    content = """{"result":false,"data":[]}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+                else -> respond(
+                    content = """
+                        {
+                          "result": true,
+                          "data": {
+                            "data": [
+                              {
+                                "slug": "dance-1",
+                                "file": { "md": { "webp": { "url": "https://static.klipy.com/dance.webp", "width": 100, "height": 100 } } }
+                              }
+                            ]
+                          }
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        client.resolveKlipyBatch(listOf("dance-1"))
+        assertIs<GifResolution.Failed>(client.klipyCache.value["dance-1"])
+
+        // Without forceRetry, Failed stays cached.
+        client.resolveKlipyBatch(listOf("dance-1"))
+        assertEquals(1, attempt)
+
+        // With forceRetry, it retries and resolves.
+        client.resolveKlipyBatch(listOf("dance-1"), forceRetry = true)
+        assertEquals(2, attempt)
+        assertIs<GifResolution.Ready>(client.klipyCache.value["dance-1"])
+    }
+
+    @Test
+    fun klipyRejectsNonKlipyMediaHostsAndMarksLongSearchIdsUnpostable() = runTest {
+        val tooLong = "x".repeat(201)
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "result": true,
+                      "data": {
+                        "data": [
+                          {
+                            "slug": "evil-host",
+                            "file": { "sm": { "webp": { "url": "https://evil.example.com/1.webp", "width": 100, "height": 100 } } }
+                          },
+                          {
+                            "slug": "$tooLong",
+                            "file": { "sm": { "webp": { "url": "https://media.klipy.com/2.webp", "width": 100, "height": 100 } } }
+                          }
+                        ],
+                        "has_next": false
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+        val page = client.searchKlipy("test", page = 1)
+        assertEquals(1, page.items.size)
+        assertEquals(tooLong, page.items.single().id)
+        assertFalse(page.items.single().canPost)
     }
 
     @Test

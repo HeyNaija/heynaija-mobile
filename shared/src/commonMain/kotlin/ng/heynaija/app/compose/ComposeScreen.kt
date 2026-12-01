@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -92,6 +93,7 @@ import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.PickedImage
 import ng.heynaija.app.platform.PickedVideo
 import ng.heynaija.app.platform.rememberImagePicker
+import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.rememberVideoPicker
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -458,11 +460,9 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     // The field keeps the cursor, which the @mention suggestions need.
     var field by remember { mutableStateOf(TextFieldValue(state.text)) }
     val mentions by viewModel.mentions.collectAsStateWithLifecycle()
-    val hasServerGifFlag = me.has("giphyGifs") || me.has("gifSearchGiphy") || me.has("gifSearchKlipy")
-    val debugOnlyKlipy = !hasServerGifFlag && app.platform.debug && app.gifs.hasKlipyKey && !app.gifs.hasGiphyKey
-    val debugOnlyGiphy = !hasServerGifFlag && app.platform.debug && !debugOnlyKlipy
-    val giphyEnabled = me.has("giphyGifs") || me.has("gifSearchGiphy") || debugOnlyGiphy
-    val klipyEnabled = me.has("gifSearchKlipy") || debugOnlyKlipy
+    val gifsMaster = me.has("giphyGifs")
+    val giphyEnabled = gifsMaster && me.has("gifSearchGiphy") && app.gifs.hasGiphyKey
+    val klipyEnabled = gifsMaster && me.has("gifSearchKlipy") && app.gifs.hasKlipyKey
     var pickingGif by remember { mutableStateOf(false) }
     val dirty = state.text.isNotBlank() || state.images.isNotEmpty() || state.video != null || state.gif != null || state.poll != null
     LaunchedEffect(dirty) { onDraft(dirty) }
@@ -789,19 +789,20 @@ private fun Images(images: List<DraftImage>, viewModel: ComposeViewModel) {
 @Composable
 private fun GifDraftCard(gif: DraftGif, viewModel: ComposeViewModel) {
     val colors = HeyNaija.colors
+    val reducedMotion = rememberReducedMotion()
     val ratio = (gif.width.toFloat() / gif.height.toFloat()).coerceIn(0.75f, 2f)
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
+                .widthIn(max = 260.dp * ratio)
                 .fillMaxWidth()
-                .heightIn(max = 260.dp)
                 .aspectRatio(ratio)
                 .clip(Radii.control)
                 .background(colors.panel)
                 .border(1.dp, colors.line, Radii.control),
         ) {
             AsyncImage(
-                model = gif.previewUrl,
+                model = if (reducedMotion) gif.stillUrl else gif.previewUrl,
                 contentDescription = gif.description.ifBlank { "Selected GIF" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -812,10 +813,10 @@ private fun GifDraftCard(gif: DraftGif, viewModel: ComposeViewModel) {
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
                     .clip(CircleShape)
-                    .background(Color(0xB8070D0B))
+                    .background(colors.scrim)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFEEF4F0),
+                color = colors.onScrim,
             )
             Box(
                 Modifier
@@ -823,11 +824,11 @@ private fun GifDraftCard(gif: DraftGif, viewModel: ComposeViewModel) {
                     .padding(6.dp)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(Color(0xD9070D0B))
+                    .background(colors.scrimStrong)
                     .clickable { viewModel.removeGif() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Close, "Remove GIF", Modifier.size(16.dp), tint = Color(0xFFEEF4F0))
+                Icon(Icons.Close, "Remove GIF", Modifier.size(16.dp), tint = colors.onScrim)
             }
         }
         Box(
