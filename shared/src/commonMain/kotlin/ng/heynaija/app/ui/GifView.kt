@@ -1,14 +1,18 @@
 package ng.heynaija.app.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,23 +32,32 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import kotlinx.coroutines.launch
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostGif
+import ng.heynaija.app.api.PostImage
+import ng.heynaija.app.api.mediaUrl
 import ng.heynaija.app.media.GifResolution
 import ng.heynaija.app.media.isValidGifId
 import ng.heynaija.app.media.klipyResolution
 import ng.heynaija.app.platform.rememberReducedMotion
+import ng.heynaija.app.platform.supportsAnimatedWebp
 import ng.heynaija.app.platform.supportsGifAnimation
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -96,13 +109,11 @@ private fun rememberGifResolution(gif: PostGif): GifResolution {
 fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
-    val reducedMotion = rememberReducedMotion()
     val canAnimate = supportsGifAnimation
     val resolution = rememberGifResolution(gif)
     val scope = rememberCoroutineScope()
-    var playing by remember(gif.provider, gif.id, reducedMotion, canAnimate) {
-        mutableStateOf(canAnimate && !reducedMotion)
-    }
+    val playback = rememberGifPlayback("${gif.provider}/${gif.id}")
+    val playing = canAnimate && playback.playing
     var loadError by remember(gif.provider, gif.id) { mutableStateOf(false) }
     var retryTick by remember(gif.provider, gif.id) { mutableStateOf(0) }
     var showAlt by remember { mutableStateOf(false) }
@@ -156,7 +167,7 @@ fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
                         .clip(Radii.control)
                         .background(colors.panel)
                         .border(1.dp, colors.line, Radii.control)
-                        .let { base -> if (canAnimate) base.clickable { playing = !playing } else base },
+                        .let { base -> if (canAnimate) base.clickable(onClick = playback.toggle) else base },
                 ) {
                     key(url, retryTick) {
                         AsyncImage(
@@ -180,32 +191,7 @@ fun PostGifCard(gif: PostGif, modifier: Modifier = Modifier) {
                             )
                         }
                     }
-                    if (canAnimate) {
-                        Row(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .clip(CircleShape)
-                                .background(colors.scrim)
-                                .clickable { playing = !playing }
-                                .semantics { contentDescription = if (playing) "Pause GIF" else "Play GIF" }
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                if (playing) Icons.Pause else Icons.Play,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = colors.onScrim,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                if (playing) "Pause" else "Play",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onScrim,
-                            )
-                        }
-                    }
+                    if (canAnimate) GifToggle(playing, playback.toggle, Modifier.align(Alignment.BottomEnd))
                 }
             }
         }
@@ -327,7 +313,7 @@ private fun GifRetryBox(modifier: Modifier = Modifier, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun GifPill(label: String, modifier: Modifier = Modifier) {
+fun GifPill(label: String, modifier: Modifier = Modifier) {
     val colors = HeyNaija.colors
     Text(
         label,
@@ -337,5 +323,110 @@ private fun GifPill(label: String, modifier: Modifier = Modifier) {
             .padding(horizontal = 8.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall,
         color = colors.onScrim,
+        maxLines = 1,
+    )
+}
+
+/**
+ * Whether a GIF is moving: the reader's own choice (Pause or Play) if they made one,
+ * otherwise it plays unless their device asks for less motion.
+ */
+fun gifPlaying(choice: Boolean?, reducedMotion: Boolean): Boolean = choice ?: !reducedMotion
+
+/** See [rememberGifPlayback]. */
+class GifPlayback(val playing: Boolean, val toggle: () -> Unit)
+
+/**
+ * Pause and Play for one GIF, as on the web (use-gif.tsx): anything that moves for more
+ * than a few seconds can be paused. The reader's choice is kept while its screen is open,
+ * so a paused GIF is still paused when they scroll back to it.
+ */
+@Composable
+fun rememberGifPlayback(id: String): GifPlayback {
+    val reducedMotion = rememberReducedMotion()
+    var choice by rememberSaveable(id) { mutableStateOf<Boolean?>(null) }
+    val playing = gifPlaying(choice, reducedMotion)
+    return GifPlayback(playing) { choice = !playing }
+}
+
+/** The same for a picture a member uploaded; null if it does not move. An uploaded GIF is an animated WebP, which Android 7 and 8 cannot play. */
+@Composable
+fun rememberGifPlayback(image: PostImage): GifPlayback? =
+    if (image.animated && supportsAnimatedWebp) rememberGifPlayback(image.src) else null
+
+/** The button for it, for a corner of the GIF. The room around the pill takes the tap too, so it is not too small to hit. */
+@Composable
+fun GifToggle(playing: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = HeyNaija.colors
+    val presses = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .clickable(presses, indication = null, role = Role.Button, onClick = onToggle)
+            .semantics { contentDescription = if (playing) "Pause GIF" else "Play GIF" }
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .padding(8.dp),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(colors.scrim)
+                .indication(presses, LocalIndication.current)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (playing) Icons.Pause else Icons.Play,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = colors.onScrim,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                if (playing) "Pause" else "Play",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onScrim,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * A picture a member uploaded, at [size]. A GIF that is not playing shows its still file,
+ * or stops on its own first frame if it has already moved: that is here, so it stops at
+ * once on a slow connection too, and full screen it is as sharp. Pausing or playing does
+ * not blank it: the one on show stays until the other has loaded.
+ */
+@Composable
+fun UploadedImage(image: PostImage, size: String, playback: GifPlayback?, contentScale: ContentScale, modifier: Modifier = Modifier) {
+    val context = LocalPlatformContext.current
+    val url = mediaUrl(image.src, size)
+    val moves = image.animated && playback?.playing == true
+    var shown by remember(url) { mutableStateOf<Painter?>(null) }
+    var moved by remember(url) { mutableStateOf(false) }
+    val request = if (image.animated && !moves && moved) {
+        stillOf(url)
+    } else {
+        val file = if (image.animated && !moves) mediaUrl(image.src, "still") else url
+        remember(context, file) { ImageRequest.Builder(context).data(file).build() }
+    }
+    AsyncImage(
+        // Only the first fades in. One frame fading into another would let the background through.
+        model = if (shown == null) request else request.newBuilder().crossfade(false).build(),
+        contentDescription = image.alt.ifBlank { null },
+        placeholder = shown,
+        // Playing it failed: it stays as it was. Pausing it did: anything but moving on.
+        error = shown.takeIf { moves },
+        onSuccess = {
+            if (image.animated) {
+                shown = it.painter
+                if (moves) moved = true
+            }
+        },
+        // Then the still file is asked for, if it was not that.
+        onError = { moved = false },
+        contentScale = contentScale,
+        modifier = modifier,
     )
 }

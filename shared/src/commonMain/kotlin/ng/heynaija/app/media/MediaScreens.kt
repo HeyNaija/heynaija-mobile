@@ -5,7 +5,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,11 +33,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.PostImage
-import ng.heynaija.app.api.mediaUrl
+import ng.heynaija.app.ui.GifPlayback
+import ng.heynaija.app.ui.GifToggle
 import ng.heynaija.app.ui.Icons
+import ng.heynaija.app.ui.UploadedImage
+import ng.heynaija.app.ui.rememberGifPlayback
 
 private val Scrim = Color(0xFF070D0B)
 private val OnScrim = Color(0xFFEEF4F0)
@@ -58,8 +63,10 @@ private fun CloseButton(modifier: Modifier) {
 @Composable
 fun ImageViewer(images: List<PostImage>, start: Int) {
     val pager = rememberPagerState(initialPage = start) { images.size }
+    // Chosen per GIF, so pausing one does not pause the next.
+    val playback = images.map { rememberGifPlayback(it) }
     Box(Modifier.fillMaxSize().background(Scrim)) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page -> Zoomable(images[page]) }
+        HorizontalPager(pager, Modifier.fillMaxSize()) { page -> Zoomable(images[page], playback[page]) }
         CloseButton(Modifier.align(Alignment.TopStart))
         if (images.size > 1) {
             Text(
@@ -70,30 +77,36 @@ fun ImageViewer(images: List<PostImage>, start: Int) {
             )
         }
         val alt = images[pager.currentPage].alt
-        if (alt.isNotBlank()) {
-            Text(
-                alt,
-                Modifier.align(Alignment.BottomStart).background(Color(0xB3000000)).padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = OnScrim,
-            )
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            playback[pager.currentPage]?.let { gif ->
+                GifToggle(gif.playing, gif.toggle, Modifier.align(Alignment.End).let { if (alt.isBlank()) it.navigationBarsPadding() else it })
+            }
+            if (alt.isNotBlank()) {
+                Text(
+                    alt,
+                    Modifier.background(Color(0xB3000000)).padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnScrim,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Zoomable(image: PostImage) {
+private fun Zoomable(image: PostImage, playback: GifPlayback?) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val transform = rememberTransformableState { zoom, pan, _ ->
         scale = (scale * zoom).coerceIn(1f, 5f)
         offset = if (scale == 1f) Offset.Zero else offset + pan
     }
-    AsyncImage(
-        model = mediaUrl(image.src, "1600"),
-        contentDescription = image.alt.ifBlank { null },
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
+    UploadedImage(
+        image,
+        "1600",
+        playback,
+        ContentScale.Fit,
+        Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
