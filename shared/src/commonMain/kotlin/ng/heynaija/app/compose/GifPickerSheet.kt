@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,7 +102,9 @@ fun GifPickerSheet(
     var loadMoreJob by remember { mutableStateOf<Job?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val gridState = rememberLazyGridState()
+    // A new one for each search, so its results open at the top. Scrolling the old one
+    // there would wait for the grid, which is not drawn until the results are in.
+    val gridState = remember(provider, submittedQuery, retryTick) { LazyGridState() }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -116,7 +118,6 @@ fun GifPickerSheet(
         items = emptyList()
         hasMore = false
         pageOrOffset = if (provider == GifProvider.KLIPY) 1 else 0
-        gridState.scrollToItem(0)
         try {
             val result = when (provider) {
                 GifProvider.GIPHY -> app.gifs.searchGiphy(submittedQuery, offset = 0)
