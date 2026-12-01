@@ -11,10 +11,14 @@ import io.ktor.client.request.parameter
 import io.ktor.http.isSuccess
 import io.ktor.http.parseUrl
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -111,6 +115,12 @@ class GifClient(
     val hasGiphyKey: Boolean get() = giphyKey.isNotBlank()
     val hasKlipyKey: Boolean get() = klipyKey.isNotBlank()
 
+    /**
+     * Where KLIPY lookups run, so one is not cut off when its screen closes or its list
+     * grows: the request has been counted by then, and its GIFs have not failed.
+     */
+    private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private val mutex = Mutex()
     private val inFlight = mutableSetOf<String>()
     private val _klipyCache = MutableStateFlow<Map<String, GifResolution>>(emptyMap())
@@ -161,7 +171,10 @@ class GifClient(
         }
 
         if (toFetch.isEmpty()) return
+        lookups.launch { lookUpKlipy(toFetch) }.join()
+    }
 
+    private suspend fun lookUpKlipy(toFetch: List<String>) {
         try {
             val response = client.get("$KLIPY_BASE/$klipyKey/gifs/items") {
                 parameter("slugs", toFetch.joinToString(","))

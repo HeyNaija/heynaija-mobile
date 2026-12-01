@@ -12,6 +12,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import ng.heynaija.app.api.FakeServer
 import ng.heynaija.app.api.HeyNaijaApi
@@ -225,6 +229,46 @@ class GifsTest {
         client.resolveKlipyBatch(listOf("dance-1"), forceRetry = true)
         assertEquals(2, attempt)
         assertIs<GifResolution.Ready>(client.klipyCache.value["dance-1"])
+    }
+
+    @Test
+    fun klipyLookupGoesOnWhenItsScreenClosesOrItsListGrows() = runTest {
+        val asked = mutableListOf<String>()
+        val arrived = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val engine = MockEngine { req ->
+            val slugs = req.url.parameters["slugs"].orEmpty()
+            asked += slugs
+            if (slugs == "dance-1") {
+                arrived.complete(Unit)
+                answer.await()
+            }
+            val items = slugs.split(",").joinToString(",") {
+                """{"slug":"$it","file":{"md":{"webp":{"url":"https://static.klipy.com/$it.webp","width":100,"height":100}}}}"""
+            }
+            respond(
+                content = """{"result":true,"data":{"data":[$items]}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = GifClient(giphyKey = "", klipyKey = "kkey", engine = engine, preferGif = false)
+
+        // A list's effect is cancelled when its screen closes or the next page arrives.
+        val screen = launch { client.resolveKlipyBatch(listOf("dance-1"), forceRetry = true) }
+        arrived.await()
+        screen.cancelAndJoin()
+        assertNull(client.klipyCache.value["dance-1"], "not failed: the lookup is still running")
+
+        // The longer list asks only for its new GIF.
+        client.resolveKlipyBatch(listOf("dance-1", "wave-2"), forceRetry = true)
+        assertIs<GifResolution.Ready>(client.klipyCache.value["wave-2"])
+        assertEquals(listOf("dance-1", "wave-2"), asked)
+
+        answer.complete(Unit)
+        val cache = client.klipyCache.first { "dance-1" in it }
+        assertIs<GifResolution.Ready>(cache["dance-1"])
+        assertEquals(2, asked.size)
     }
 
     @Test
