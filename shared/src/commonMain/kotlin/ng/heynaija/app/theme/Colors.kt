@@ -36,6 +36,8 @@ data class HeyNaijaColors(
     val onScrim: Color,
     /** Avatar backgrounds, one per hash bucket. */
     val tones: List<Color>,
+    /** Behind a product's photo on its link card, shown whole on white as shops show it (`.link-card.is-product`), in both themes. */
+    val productGround: Color = Color.White,
 )
 
 val LightColors = HeyNaijaColors(
