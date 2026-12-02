@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -56,7 +55,6 @@ import kotlin.time.Instant
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
-import ng.heynaija.app.api.LinkPreview
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostImage
 import ng.heynaija.app.api.PostVideo
@@ -667,40 +665,6 @@ fun QuotedPostCard(quote: QuotedPost, modifier: Modifier = Modifier) {
             }
         } else if (quote.gif != null) {
             QuotedGifThumb(quote.gif)
-        }
-    }
-}
-
-/** The page the post's first address leads to. */
-@Composable
-private fun LinkCard(preview: LinkPreview, modifier: Modifier) {
-    val app = LocalApp.current
-    val uri = LocalUriHandler.current
-    val colors = HeyNaija.colors
-    val host = remember(preview.url) { preview.url.substringAfter("://").substringBefore('/').removePrefix("www.") }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(Radii.control)
-            .background(colors.panel)
-            .border(1.dp, colors.lineStrong, Radii.control)
-            .clickable { if (app.isSiteLink(preview.url)) app.openLink(preview.url) else runCatching { uri.openUri(preview.url) } },
-    ) {
-        preview.image?.let { image ->
-            AsyncImage(
-                model = mediaUrl(image.src, "640"),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(1.91f).background(colors.line),
-            )
-            HorizontalDivider(color = colors.line)
-        }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(host, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(preview.title, style = MaterialTheme.typography.labelLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            preview.description?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
         }
     }
 }

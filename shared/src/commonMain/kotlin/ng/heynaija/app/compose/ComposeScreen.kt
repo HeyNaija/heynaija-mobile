@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -50,8 +52,19 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -74,6 +87,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.CommunityRef
+import ng.heynaija.app.api.LinkPreview
 import ng.heynaija.app.api.MemberSummary
 import ng.heynaija.app.api.NewGif
 import ng.heynaija.app.api.NewPoll
@@ -81,6 +95,7 @@ import ng.heynaija.app.api.NewPost
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.QuotedPost
 import ng.heynaija.app.api.StoryDraft
+import ng.heynaija.app.api.TextLink
 import ng.heynaija.app.communities.isBotOnly
 import ng.heynaija.app.communities.postableCommunities
 import ng.heynaija.app.media.GifSearchItem
@@ -103,6 +118,21 @@ import ng.heynaija.app.ui.announcementWait
 import ng.heynaija.app.ui.rememberNow
 import ng.heynaija.app.ui.FounderBadge
 import ng.heynaija.app.ui.Icons
+import ng.heynaija.app.ui.LINK_WORDS_MAX
+import ng.heynaija.app.ui.LinkCard
+import ng.heynaija.app.ui.ShortLink
+import ng.heynaija.app.ui.addressAt
+import ng.heynaija.app.ui.expand
+import ng.heynaija.app.ui.firstAddress
+import ng.heynaija.app.ui.jsTrim
+import ng.heynaija.app.ui.linkLabel
+import ng.heynaija.app.ui.linkRanges
+import ng.heynaija.app.ui.linkToAdd
+import ng.heynaija.app.ui.moveLinks
+import ng.heynaija.app.ui.moveLinksOver
+import ng.heynaija.app.ui.shorten
+import ng.heynaija.app.ui.toPost
+import ng.heynaija.app.ui.wordsRefusal
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.QuotedPostCard
 import ng.heynaija.app.ui.TopBar
@@ -169,9 +199,36 @@ data class ComposeState(
     val announcers: Map<String, String?> = emptyMap(),
     /** Notify every member of [community]; sent only while that is offered for it. */
     val announce: Boolean = false,
+    /** The link drawn short in the box once its card shows; posted in full. */
+    val short: ShortLink? = null,
+    /** Links behind words (the Link button), placed in [text] and moved with it as it is edited. */
+    val wordLinks: List<TextLink> = emptyList(),
+    /** The Link button's panel, while open. */
+    val linkPanel: LinkPanel? = null,
     val posting: Boolean = false,
     val error: String? = null,
-)
+) {
+    /** The text as it will be posted, trimmed, with the links behind words moved to match. */
+    val sent: Pair<String, List<TextLink>> get() = toPost(text, short, wordLinks)
+}
+
+/**
+ * The Link button's panel: the words to carry the link (optional), the address, and why
+ * it cannot be added. [start]..[end] is where in the box the link goes: the selection when
+ * the panel opened. On a phone the box loses its selection once a panel field takes focus,
+ * so it is kept here, and follows the caret only when the box's text is edited meanwhile.
+ */
+data class LinkPanel(val words: String = "", val link: String = "", val error: String? = null, val start: Int = 0, val end: Int = 0) {
+    /** The place for the link after [from] until [to] of the box's text was replaced by [inserted] characters. */
+    fun over(from: Int, to: Int, inserted: Int): LinkPanel {
+        val place = moveLinksOver(listOf(TextLink(start, end - start, "")), from, to, inserted).firstOrNull()
+            ?: return copy(start = from + inserted, end = from + inserted)
+        return copy(start = place.start, end = place.start + place.length)
+    }
+}
+
+/** The card the first link in the box will have, for the address as written. */
+data class FoundPreview(val written: String, val preview: LinkPreview)
 
 private val POLL_LENGTHS = listOf("1_day" to "1 day", "3_days" to "3 days", "7_days" to "1 week", "30_days" to "30 days", "never" to "No end")
 private val AUDIENCES = listOf(
@@ -231,7 +288,109 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         }
     }
 
-    fun setText(text: String) = _state.update { it.copy(text = text, error = null) }
+    /**
+     * The box's text as typed: [was] is the field's selection before the edit and [now]
+     * after it, which say where the edit was, so the links behind words move with the
+     * text around them. Typing in the box while the Link panel is open moves where the
+     * link goes; the box losing its selection to the panel does not.
+     */
+    fun setText(text: String, was: TextRange, now: TextRange) = _state.update {
+        if (text == it.text) return@update it.copy(error = null)
+        it.copy(
+            text = text,
+            wordLinks = moveLinks(it.text, text, it.wordLinks, was.start, was.end, now.max),
+            linkPanel = it.linkPanel?.copy(start = now.min, end = now.max),
+            error = null,
+        )
+    }
+
+    /** The box's text with the card's address drawn short ([short]), in place of its first copy. */
+    fun setShortened(text: String, short: ShortLink) = _state.update {
+        val at = it.text.indexOf(short.url)
+        if (at < 0) return@update it
+        it.copy(
+            text = text,
+            short = short,
+            wordLinks = moveLinksOver(it.wordLinks, at, at + short.url.length, short.label.length),
+            linkPanel = it.linkPanel?.over(at, at + short.url.length, short.label.length),
+        )
+    }
+
+    /**
+     * Opens the Link button's panel for the box's selection [start]..[end] (either way
+     * round), with the words selected there ready to carry the link.
+     */
+    fun openLinkPanel(start: Int, end: Int) {
+        val text = _state.value.text
+        val from = minOf(start, end).coerceIn(0, text.length)
+        val to = maxOf(start, end).coerceIn(0, text.length)
+        val words = jsTrim(text.substring(from, to))
+        _state.update { it.copy(linkPanel = LinkPanel(words = if ('\r' in words || '\n' in words) "" else words, start = from, end = to)) }
+    }
+
+
+    fun closeLinkPanel() = _state.update { it.copy(linkPanel = null) }
+
+    fun setLinkPanel(change: (LinkPanel) -> LinkPanel) = _state.update { s -> s.copy(linkPanel = s.linkPanel?.let { change(it).copy(error = null) }) }
+
+    /**
+     * Puts the panel's words (or, with none, its address) over the box's selection when
+     * the panel opened. Words carry the link behind them; an address gets its card and
+     * short form as a pasted one does. The new text and caret, or null when the panel
+     * says why not.
+     */
+    fun addLink(): Pair<String, Int>? {
+        val s = _state.value
+        val panel = s.linkPanel ?: return null
+        val link = linkToAdd(panel.link)
+        if (link == null) {
+            _state.update { it.copy(linkPanel = panel.copy(error = "That is not a web address. Try one like example.com/page.")) }
+            return null
+        }
+        val words = jsTrim(panel.words)
+        val refusal = if (words.isNotEmpty()) wordsRefusal(words) else null
+        if (refusal != null) {
+            _state.update { it.copy(linkPanel = panel.copy(error = refusal)) }
+            return null
+        }
+        val added = ng.heynaija.app.ui.addLink(s.text, panel.start, panel.end, words, link, s.wordLinks)
+        _state.update { it.copy(text = added.text, wordLinks = added.links, linkPanel = null, error = null) }
+        return added.text to added.caret
+    }
+
+    private val _linkPreview = MutableStateFlow<FoundPreview?>(null)
+    /** The card the post will have, once the server has read the page. */
+    val linkPreview: StateFlow<FoundPreview?> = _linkPreview.asStateFlow()
+    private var previewFor: String? = null
+    private var previewJob: Job? = null
+
+    /** Asks for the card of [written] after a pause in typing; null clears it. */
+    fun findLinkPreview(written: String?) {
+        if (written == previewFor) return
+        previewFor = written
+        previewJob?.cancel()
+        val (fresh, known) = if (written != null) LinkPreviews.known(written) else (true to null)
+        _linkPreview.value = if (written != null && known != null) FoundPreview(written, known) else null
+        if (written == null || fresh) return
+        previewJob = viewModelScope.launch {
+            delay(LINK_PREVIEW_DEBOUNCE_MS)
+            val preview = LinkPreviews.ask(app.api, written) ?: return@launch
+            _linkPreview.value = FoundPreview(written, preview)
+        }
+    }
+
+    /**
+     * The address whose card the post will have: the first link in it, written out or
+     * behind words. Null while anything else is attached, as the post shows no card then.
+     */
+    fun previewAddress(s: ComposeState): String? {
+        if (route.gist != null || route.quote != null || app.me?.has("linkPreviews") != true) return null
+        if (s.images.isNotEmpty() || s.video != null || s.gif != null) return null
+        val (text, links) = s.sent
+        val written = addressAt(text)
+        val words = links.firstOrNull()
+        return firstAddress(if (words != null && (written < 0 || words.start < written)) words.url else expand(s.text, s.short))
+    }
 
     fun addImages(picked: List<PickedImage>) {
         val room = IMAGES_MAX - _state.value.images.size
@@ -382,7 +541,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     fun setAudience(audience: String) = _state.update { it.copy(audience = audience) }
 
     fun canPost(s: ComposeState): Boolean {
-        val length = visibleLength(s.text.trim())
+        val length = visibleLength(s.sent.first)
         if (s.posting || length > TEXT_MAX) return false
         // A Gist's replies are text only.
         if (route.gist != null) return length > 0
@@ -397,11 +556,13 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         val s = _state.value
         if (!canPost(s)) return
         _state.update { it.copy(posting = true, error = null) }
+        val (text, textLinks) = s.sent
         viewModelScope.launch {
             try {
-                val created = if (route.gist != null) app.api.createGistReply(route.gist, s.text.trim(), route.replyTo?.id) else app.api.createPost(
+                val created = if (route.gist != null) app.api.createGistReply(route.gist, text, route.replyTo?.id) else app.api.createPost(
                     NewPost(
-                        text = s.text.trim(),
+                        text = text,
+                        textLinks = textLinks,
                         replyTo = route.replyTo?.id,
                         quote = route.quote?.id,
                         // An update goes in its story's community and starts with its reply setting.
@@ -426,6 +587,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                 val reason = when ((e as? ApiException)?.code) {
                     "announcement_too_soon" -> "This community has already notified its members today. Turn that off to post now."
                     "not_a_moderator" -> "Only this community’s moderators can notify its members. Turn that off to post."
+                    "text_links_invalid" -> "One of your links cannot be posted. Its words cannot be a web address, and it must be over words on one line."
                     else -> reasonOf(e)
                 }
                 _state.update {
@@ -455,7 +617,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     LaunchedEffect(Unit) { focus.requestFocus() }
     val reply = route.replyTo
     val gist = route.gist
-    val length = visibleLength(state.text.trim())
+    val length = visibleLength(state.sent.first)
     val now = rememberNow()
     val announcing = viewModel.announcing(state, now)
     // The field keeps the cursor, which the @mention suggestions need.
@@ -470,10 +632,43 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     val dirty = state.text.isNotBlank() || state.images.isNotEmpty() || state.video != null || state.gif != null || state.poll != null
     LaunchedEffect(dirty) { onDraft(dirty) }
     fun edit(value: TextFieldValue) {
+        val was = field.selection
         field = value
-        viewModel.setText(value.text)
+        viewModel.setText(value.text, was, value.selection)
         viewModel.suggest(if (value.selection.collapsed) mentionAt(value.text, value.selection.start) else null)
     }
+    // The card the post will have, read by the server after a pause in typing.
+    val previewAddress = viewModel.previewAddress(state)
+    LaunchedEffect(previewAddress) { viewModel.findLinkPreview(previewAddress) }
+    val found by viewModel.linkPreview.collectAsStateWithLifecycle()
+    val linkPreview = found?.takeIf { previewAddress != null && it.written == previewAddress }
+    // Once the card shows, its address is drawn short in the box, as it will be in the post.
+    // Only one at a time: a second would leave the first short label to be posted as written.
+    LaunchedEffect(linkPreview, field.text) {
+        val written = linkPreview?.written ?: return@LaunchedEffect
+        val text = field.text
+        if (written !in text) return@LaunchedEffect
+        state.short?.let { if (it.label in text) return@LaunchedEffect }
+        val label = linkLabel(written)
+        if (label == written) return@LaunchedEffect
+        val (shortened, caret) = shorten(text, written, label, field.selection.start) ?: return@LaunchedEffect
+        field = TextFieldValue(shortened, TextRange(caret))
+        viewModel.setShortened(shortened, ShortLink(label, written))
+    }
+    val wordsFocus = remember { FocusRequester() }
+    val linkFocus = remember { FocusRequester() }
+    val panelOpen = state.linkPanel != null
+    LaunchedEffect(panelOpen) {
+        if (panelOpen) runCatching { if (state.linkPanel?.words.isNullOrEmpty()) wordsFocus.requestFocus() else linkFocus.requestFocus() }
+    }
+    fun addTheLink() {
+        val (text, caret) = viewModel.addLink() ?: return
+        field = TextFieldValue(text, TextRange(caret))
+        runCatching { focus.requestFocus() }
+    }
+    // The short label and the links behind words, tinted in the box, as on the web.
+    val linkTint = colors.accent.copy(alpha = 0.22f)
+    val highlights = linkRanges(field.text, state.short, state.wordLinks)
 
     Column(Modifier.fillMaxSize().background(colors.bg).imePadding()) {
         TopBar(
@@ -516,8 +711,10 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                                 lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.07f,
                             ),
                             cursorBrush = SolidColor(colors.accent),
+                            visualTransformation = if (highlights.isEmpty()) VisualTransformation.None else tinted(highlights, linkTint),
                         )
                     }
+                    linkPreview?.let { LinkCard(it.preview, Modifier.padding(top = 12.dp)) }
                     if (state.images.isNotEmpty()) Images(state.images, viewModel)
                     state.video?.let { VideoDraftCard(it, viewModel) }
                     state.gif?.let { GifDraftCard(it, viewModel) }
@@ -528,6 +725,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     if (viewModel.offersAnnounce(state)) {
                         AnnounceToggle(state.announce, viewModel.announceWait(state, now)) { viewModel.toggleAnnounce() }
                     }
+                    state.linkPanel?.let { LinkPanelEditor(it, viewModel, wordsFocus, linkFocus, ::addTheLink) }
                     state.poll?.let { PollEditor(it, viewModel) }
                     route.quote?.let { quoted ->
                         Spacer(Modifier.height(12.dp))
@@ -571,6 +769,16 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             if (reply == null && route.quote == null && gist == null && me.has("polls")) {
                 ToolButton(Icons.Vote, if (state.poll == null) "Add a poll" else "Remove the poll", enabled = state.images.isEmpty() && state.video == null && state.gif == null, active = state.poll != null) {
                     viewModel.togglePoll()
+                }
+            }
+            // A Gist's replies are plain text, so they take no links behind words.
+            if (gist == null) {
+                ToolButton(Icons.Link, if (panelOpen) "Close the link panel" else "Add a link", enabled = !state.posting, active = panelOpen) {
+                    if (panelOpen) {
+                        viewModel.closeLinkPanel()
+                    } else {
+                        viewModel.openLinkPanel(field.selection.start, field.selection.end)
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -919,6 +1127,81 @@ private fun VideoDraftCard(video: DraftVideo, viewModel: ComposeViewModel) {
                 color = colors.accentStrong,
             )
         }
+    }
+}
+
+/** [ranges] of the text with [tint] behind them: where the box's text has a link. The text itself is unchanged. */
+private fun tinted(ranges: List<IntRange>, tint: Color) = VisualTransformation { text ->
+    val marked = AnnotatedString.Builder(text).apply {
+        for (range in ranges) if (range.first >= 0 && range.last < text.length) addStyle(SpanStyle(background = tint), range.first, range.last + 1)
+    }.toAnnotatedString()
+    TransformedText(marked, OffsetMapping.Identity)
+}
+
+/**
+ * The Link button's panel, in the poll's frame, as on the web: **Words** (filled in
+ * from the words selected in the box) and **Link**, with Add. With words, they become
+ * the link; without, the address goes into the text as written.
+ */
+@Composable
+private fun LinkPanelEditor(panel: LinkPanel, viewModel: ComposeViewModel, wordsFocus: FocusRequester, linkFocus: FocusRequester, onAdd: () -> Unit) {
+    val colors = HeyNaija.colors
+    Column(
+        Modifier.padding(top = 12.dp).fillMaxWidth().clip(Radii.card).border(1.dp, colors.lineStrong, Radii.card).padding(12.dp),
+    ) {
+        Text("Words", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        Spacer(Modifier.height(6.dp))
+        PanelField(
+            panel.words,
+            "this article (optional)",
+            Modifier.fillMaxWidth().focusRequester(wordsFocus),
+            // Link words usually sit mid-sentence ("read this article"), so no capital is forced.
+            KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
+            KeyboardActions(onNext = { runCatching { linkFocus.requestFocus() } }),
+        ) { words -> if (words.length <= LINK_WORDS_MAX) viewModel.setLinkPanel { it.copy(words = words) } }
+        Spacer(Modifier.height(10.dp))
+        Text("Link", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PanelField(
+                panel.link,
+                "https://",
+                Modifier.weight(1f).focusRequester(linkFocus),
+                KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                // The keyboard's Done adds the link rather than sending the post.
+                KeyboardActions(onDone = { onAdd() }),
+            ) { link -> viewModel.setLinkPanel { it.copy(link = link) } }
+            Spacer(Modifier.width(8.dp))
+            PrimaryButton("Add", onAdd, enabled = panel.link.isNotBlank())
+        }
+        Text(
+            "With words, they become the link. Without, the address goes in as written.",
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+        )
+        panel.error?.let {
+            Text(it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall, color = colors.danger)
+        }
+    }
+}
+
+/** One line to type in, framed as a poll's choices are. */
+@Composable
+private fun PanelField(value: String, placeholder: String, modifier: Modifier, keyboard: KeyboardOptions, actions: KeyboardActions, onChange: (String) -> Unit) {
+    val colors = HeyNaija.colors
+    Box(modifier.clip(Radii.control).border(1.dp, colors.line, Radii.control).background(colors.surface).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = colors.faint)
+        BasicTextField(
+            value,
+            onChange,
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
+            keyboardOptions = keyboard,
+            keyboardActions = actions,
+            cursorBrush = SolidColor(colors.accent),
+        )
     }
 }
 

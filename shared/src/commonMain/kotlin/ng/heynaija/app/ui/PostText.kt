@@ -16,26 +16,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.gamesLink
 import ng.heynaija.app.theme.HeyNaija
 
-/** A stretch of a post's text that leads somewhere. */
-private data class Span(val start: Int, val end: Int, val target: Target)
-
-private sealed interface Target {
-    data class Member(val handle: String) : Target
-    data class Topic(val tag: String) : Target
-    data class Web(val url: String) : Target
-}
-
 /**
  * A post's text with its @mentions, #hashtags and web addresses as links, where
  * the API found them (`mentions`, `hashtags`, `links`, in UTF-16 offsets, which
- * is how Kotlin counts too). Anything that overlaps or runs past the end is left
- * as plain text.
+ * is how Kotlin counts too), as the web draws them (textParts). An address written
+ * out is shown short ("bbc.com/news/world-africa-12345…"). Words the author put a
+ * link behind are a link, with the site it opens after them: on a phone nothing
+ * shows a link's address before it is tapped, as hovering does on the web, so the
+ * words can never pass for another site. Anything that does not fit is plain text.
  */
 @Composable
 fun PostText(
@@ -50,30 +45,21 @@ fun PostText(
     val linkStyle = TextLinkStyles(SpanStyle(color = colors.accentStrong, fontWeight = FontWeight.Medium))
     val urlStyle = TextLinkStyles(SpanStyle(color = colors.accentStrong), pressedStyle = SpanStyle(color = colors.accentStrong, textDecoration = TextDecoration.Underline))
     val text = remember(post.id, post.text, post.mentions, post.hashtags, post.links, colors) {
-        val spans = (
-            post.mentions.map { Span(it.start, it.start + it.length, Target.Member(it.handle)) } +
-                post.hashtags.map { Span(it.start, it.start + it.length, Target.Topic(it.tag)) } +
-                post.links.map { Span(it.start, it.start + it.length, Target.Web(it.url)) }
-            ).sortedBy { it.start }
         buildAnnotatedString {
-            var at = 0
-            for (span in spans) {
-                if (span.start < at || span.end > post.text.length || span.start >= span.end) continue
-                append(post.text.substring(at, span.start))
-                val shown = post.text.substring(span.start, span.end)
-                when (val target = span.target) {
-                    is Target.Member -> withLink(LinkAnnotation.Clickable("member", linkStyle) { app.navigator.push(Route.Profile(target.handle)) }) { append(shown) }
-                    is Target.Topic -> withLink(LinkAnnotation.Clickable("topic", linkStyle) { app.navigator.push(Route.Hashtag(target.tag)) }) { append(shown) }
-                    // A link to the site goes where any link to it goes (AppState.openLink); any other opens as usual.
-                    is Target.Web -> if (app.isSiteLink(target.url)) {
-                        withLink(LinkAnnotation.Clickable("site", urlStyle) { app.openLink(target.url) }) { append(shown) }
-                    } else {
-                        withLink(LinkAnnotation.Url(target.url, urlStyle)) { append(shown) }
+            for (part in textParts(post.text, post.mentions, post.links, post.hashtags)) {
+                val href = part.href
+                when {
+                    part.handle != null -> withLink(LinkAnnotation.Clickable("member", linkStyle) { app.navigator.push(Route.Profile(part.handle)) }) { append(part.text) }
+                    part.tag != null -> withLink(LinkAnnotation.Clickable("topic", linkStyle) { app.navigator.push(Route.Hashtag(part.tag)) }) { append(part.text) }
+                    href != null -> {
+                        // A link to the site goes where any link to it goes (AppState.openLink); any other opens as usual.
+                        val link = if (app.isSiteLink(href)) LinkAnnotation.Clickable("site", urlStyle) { app.openLink(href) } else LinkAnnotation.Url(href, urlStyle)
+                        withLink(link) { append(part.label ?: part.text) }
+                        part.site?.let { site -> withStyle(SpanStyle(color = colors.muted)) { append(" ($site)") } }
                     }
+                    else -> append(part.text)
                 }
-                at = span.end
             }
-            append(post.text.substring(at))
         }
     }
     Text(

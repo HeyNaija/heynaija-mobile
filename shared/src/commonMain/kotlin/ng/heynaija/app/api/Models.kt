@@ -199,17 +199,39 @@ data class PostMention(val start: Int, val length: Int, val handle: String)
 @Serializable
 data class PostHashtag(val start: Int, val length: Int, val tag: String)
 
+/**
+ * An address in a post: written out in the text, or, with [words], put behind the
+ * author's own words with the Link button. Readers see those words with the site
+ * after them, never the words alone. Older servers send no [words].
+ */
 @Serializable
-data class PostLink(val start: Int, val length: Int, val url: String)
+data class PostLink(val start: Int, val length: Int, val url: String, val words: Boolean = false)
 
+/**
+ * What the first web address in a post leads to, read by the server. [kind] says
+ * how the card is drawn (see `LinkCard`): `article`, `video`, `image`, `document`,
+ * `music`, `podcast`, `product`, `event`, `book`, `profile` or `place`. An older
+ * server sends none, and its cards are articles. [highlight] is the one fact the
+ * card puts forward: a price, a date, an @handle, a running time.
+ */
 @Serializable
 data class LinkPreview(
     val url: String,
     val title: String,
     val description: String? = null,
     val siteName: String? = null,
+    val kind: String = "article",
+    val highlight: String? = null,
     val image: LinkImage? = null,
 )
+
+/**
+ * `GET /v1/link-preview`: the card a post being written will show. [url] is null
+ * when the text is not an address the server would link; [pending] while it is
+ * still reading the page, so ask again in a moment.
+ */
+@Serializable
+data class DraftLinkPreview(val url: String? = null, val preview: LinkPreview? = null, val pending: Boolean = false)
 
 @Serializable
 data class LinkImage(val src: String, val width: Int = 0, val height: Int = 0)

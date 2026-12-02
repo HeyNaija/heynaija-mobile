@@ -66,7 +66,12 @@ data class NewPost(
     val sensitive: Boolean = false,
     /** Notify every member of [community] (ADR 0029): its moderators only, once a day. */
     val announce: Boolean = false,
+    /** Links behind words (the Link button): UTF-16 offsets into [text], which must already be trimmed. */
+    val textLinks: List<TextLink> = emptyList(),
 )
+
+/** A link behind words: where the words are in the post's text (UTF-16 code units), and the address. */
+data class TextLink(val start: Int, val length: Int, val url: String)
 
 data class NewPoll(val options: List<String>, val multiple: Boolean, val expiresIn: String)
 
@@ -233,9 +238,21 @@ class HeyNaijaApi(
             post.storyOf?.let { put("storyOf", it) }
             if (post.sensitive) put("sensitive", true)
             if (post.announce) put("announce", true)
+            if (post.textLinks.isNotEmpty()) {
+                put("textLinks", buildJsonArray {
+                    for (link in post.textLinks) add(buildJsonObject { put("start", link.start); put("length", link.length); put("url", link.url) })
+                })
+            }
         }
         return send("POST", "/posts", body).body()
     }
+
+    /**
+     * The card a post being written will show for the address in [url], as the
+     * composer found it. Needs a session and the `linkPreviews` flag (404 without);
+     * 60 a minute. Ask again while [DraftLinkPreview.pending].
+     */
+    suspend fun linkPreview(url: String): DraftLinkPreview = get("/link-preview") { parameter("url", url) }
 
     suspend fun deletePost(id: String) { send("DELETE", "/posts/${seg(id)}") }
 
