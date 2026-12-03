@@ -189,7 +189,7 @@ data class ComposeState(
     /** The communities the member may post in: joined, and not one only an automated account starts posts in. */
     val joined: List<CommunityRef> = emptyList(),
     val audience: String = "everyone",
-    /** Marked sensitive (ADR 0020); sent only while pictures or a video are attached. */
+    /** Marked sensitive (ADR 0020); sent only while the mark is offered ([offersMark]). */
     val sensitive: Boolean = false,
     /**
      * The communities whose members the writer may notify of a new post (ADR 0029),
@@ -230,6 +230,18 @@ data class LinkPanel(val words: String = "", val link: String = "", val error: S
 /** The card the first link in the box will have, for the address as written. */
 data class FoundPreview(val written: String, val preview: LinkPreview)
 
+/**
+ * Whether the composer offers to mark the post sensitive: once pictures, a video, a GIF
+ * or a link card with a picture ([card], the one showing) is there, as on the web. With
+ * none there is nothing to cover.
+ */
+fun offersMark(s: ComposeState, card: LinkPreview?): Boolean =
+    s.images.isNotEmpty() || s.video != null || s.gif != null || card?.image != null
+
+/** What to tell the author when the API refuses their links behind words (`text_links_invalid`), as the web does. */
+const val TEXT_LINKS_REFUSED =
+    "One of your links cannot be posted. Its words must be on one line, cannot be a web address, and cannot include a mention or a hashtag."
+
 private val POLL_LENGTHS = listOf("1_day" to "1 day", "3_days" to "3 days", "7_days" to "1 week", "30_days" to "30 days", "never" to "No end")
 private val AUDIENCES = listOf(
     "everyone" to "Everyone can reply",
@@ -252,7 +264,9 @@ private fun String.codePointCountCompat(): Int {
 
 class ComposeViewModel(private val app: AppState, private val route: Route.Compose) : ViewModel() {
     // A community only an automated account posts in is never chosen, even if a route names it.
-    private val _state = MutableStateFlow(ComposeState(community = route.community?.takeUnless { isBotOnly(it.slug) }))
+    private val _state = MutableStateFlow(
+        ComposeState(text = route.draft?.text.orEmpty(), community = route.community?.takeUnless { isBotOnly(it.slug) }),
+    )
     val state: StateFlow<ComposeState> = _state.asStateFlow()
     private val uploads = mutableMapOf<Int, Job>()
     private var nextKey = 0
@@ -276,6 +290,8 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     }
 
     init {
+        // Opened from a smaller box by its Link button: the panel opens over what was selected there.
+        route.draft?.let { openLinkPanel(it.start, it.end) }
         if (route.replyTo == null && route.gist == null) viewModelScope.launch {
             runCatching { app.api.communities() }.onSuccess { all ->
                 _state.update { s ->
@@ -390,6 +406,12 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         val written = addressAt(text)
         val words = links.firstOrNull()
         return firstAddress(if (words != null && (written < 0 || words.start < written)) words.url else expand(s.text, s.short))
+    }
+
+    /** The card the post will have, as the composer shows it under the box; null while there is none. */
+    fun shownPreview(s: ComposeState): LinkPreview? {
+        val address = previewAddress(s) ?: return null
+        return _linkPreview.value?.takeIf { it.written == address }?.preview
     }
 
     fun addImages(picked: List<PickedImage>) {
@@ -559,7 +581,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
         val (text, textLinks) = s.sent
         viewModelScope.launch {
             try {
-                val created = if (route.gist != null) app.api.createGistReply(route.gist, text, route.replyTo?.id) else app.api.createPost(
+                val created = if (route.gist != null) app.api.createGistReply(route.gist, text, route.replyTo?.id, textLinks) else app.api.createPost(
                     NewPost(
                         text = text,
                         textLinks = textLinks,
@@ -573,7 +595,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                         storyOf = route.story?.id,
                         video = s.video?.mediaId?.let { it to "" },
                         gif = s.gif?.let { NewGif(it.provider, it.id, it.description.trim()) },
-                        sensitive = s.sensitive && (s.images.isNotEmpty() || s.video != null || s.gif != null),
+                        sensitive = s.sensitive && offersMark(s, shownPreview(s)),
                         announce = announcing(s),
                     ),
                 )
@@ -587,7 +609,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                 val reason = when ((e as? ApiException)?.code) {
                     "announcement_too_soon" -> "This community has already notified its members today. Turn that off to post now."
                     "not_a_moderator" -> "Only this community’s moderators can notify its members. Turn that off to post."
-                    "text_links_invalid" -> "One of your links cannot be posted. Its words cannot be a web address, and it must be over words on one line."
+                    "text_links_invalid" -> TEXT_LINKS_REFUSED
                     else -> reasonOf(e)
                 }
                 _state.update {
@@ -621,7 +643,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     val now = rememberNow()
     val announcing = viewModel.announcing(state, now)
     // The field keeps the cursor, which the @mention suggestions need.
-    var field by remember { mutableStateOf(TextFieldValue(state.text)) }
+    var field by remember { mutableStateOf(TextFieldValue(state.text, route.draft?.let { TextRange(it.start, it.end) } ?: TextRange(state.text.length))) }
     val mentions by viewModel.mentions.collectAsStateWithLifecycle()
     val gifsMaster = me.has("giphyGifs")
     val gifKeys by app.gifs.keys.collectAsStateWithLifecycle()
@@ -718,8 +740,9 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     if (state.images.isNotEmpty()) Images(state.images, viewModel)
                     state.video?.let { VideoDraftCard(it, viewModel) }
                     state.gif?.let { GifDraftCard(it, viewModel) }
-                    // As on X, the mark goes with pictures, video and GIFs, and is offered only once one is attached.
-                    if (gist == null && me.composerOffersMark && (state.images.isNotEmpty() || state.video != null || state.gif != null)) {
+                    // As on X, the mark goes with pictures, video, GIFs and a link card with a picture, and is offered
+                    // only once one is there. A Gist's replies take no mark.
+                    if (gist == null && me.composerOffersMark && offersMark(state, linkPreview?.preview)) {
                         SensitiveToggle(state.sensitive) { viewModel.toggleSensitive() }
                     }
                     if (viewModel.offersAnnounce(state)) {
@@ -771,14 +794,12 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     viewModel.togglePoll()
                 }
             }
-            // A Gist's replies are plain text, so they take no links behind words.
-            if (gist == null) {
-                ToolButton(Icons.Link, if (panelOpen) "Close the link panel" else "Add a link", enabled = !state.posting, active = panelOpen) {
-                    if (panelOpen) {
-                        viewModel.closeLinkPanel()
-                    } else {
-                        viewModel.openLinkPanel(field.selection.start, field.selection.end)
-                    }
+            // Every reply takes links behind words, a Gist's too, as on the web.
+            ToolButton(Icons.Link, if (panelOpen) "Close the link panel" else "Add a link", enabled = !state.posting, active = panelOpen) {
+                if (panelOpen) {
+                    viewModel.closeLinkPanel()
+                } else {
+                    viewModel.openLinkPanel(field.selection.start, field.selection.end)
                 }
             }
             Spacer(Modifier.weight(1f))

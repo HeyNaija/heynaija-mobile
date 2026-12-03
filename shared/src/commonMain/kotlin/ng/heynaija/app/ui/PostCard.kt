@@ -322,7 +322,8 @@ private fun Body(post: Post, focused: Boolean, compact: Boolean, open: () -> Uni
     post.gif?.let { gif -> MediaCover(post.coverMedia, Modifier.padding(top = gap)) { PostGifCard(gif, Modifier.padding(top = gap)) } }
     post.quote?.let { QuotedPostCard(it, Modifier.padding(top = gap)) }
     if (post.linkPreview != null && post.images.isEmpty() && post.video == null && post.gif == null && post.quote == null) {
-        LinkCard(post.linkPreview, Modifier.padding(top = gap))
+        // On a post marked sensitive, a card with a picture is covered as the post's own pictures are.
+        MediaCover(post.coversLinkCard, Modifier.padding(top = gap)) { LinkCard(post.linkPreview, Modifier.padding(top = gap)) }
     }
     if (post.replyParentId == null && post.replyAudience != "everyone") {
         val note = when (post.replyAudience) {

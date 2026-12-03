@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,9 +81,11 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import ng.heynaija.app.LocalApp
+import ng.heynaija.app.PostChange
 import ng.heynaija.app.TabRise
 import ng.heynaija.app.api.GistView
 import ng.heynaija.app.api.Person
+import ng.heynaija.app.nav.ComposeDraft
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.KeepScreenOn
 import ng.heynaija.app.platform.rememberMicrophonePermission
@@ -617,8 +621,26 @@ private fun RepliesHead(view: GistView, state: GistState, room: GistRoom) {
     val replies = state.replies
     val writable = me.has("gistReplies")
     var menu by remember { mutableStateOf(false) }
-    var replyText by rememberSaveable { mutableStateOf("") }
+    // The field keeps the selection, which the Link button hands to the full composer.
+    var reply by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val replyText = reply.text
     var posting by remember { mutableStateOf(false) }
+    // What the Link button handed to the full composer; the box empties once that reply is posted.
+    var handedOver by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        app.changes.collect { change ->
+            if (change is PostChange.Created && change.replyTo == null && handedOver != null && reply.text == handedOver) {
+                reply = TextFieldValue()
+                handedOver = null
+            }
+        }
+    }
+    // Links behind words need the Link panel, which the keyboard would cover under this box: the
+    // full composer (the reply sheet) takes over, with what is written here and the panel open.
+    val addLink: () -> Unit = {
+        handedOver = reply.text
+        app.replying = Route.Compose(gist = view.id, draft = ComposeDraft(reply.text, reply.selection.min, reply.selection.max))
+    }
 
     val length = replyText.length
     val overLimit = length > GIST_REPLY_MAX
@@ -630,7 +652,7 @@ private fun RepliesHead(view: GistView, state: GistState, room: GistRoom) {
             room.postReply(trimmed) { success ->
                 posting = false
                 if (success) {
-                    replyText = ""
+                    reply = TextFieldValue()
                     app.say("Reply posted.")
                 }
             }
@@ -694,14 +716,18 @@ private fun RepliesHead(view: GistView, state: GistState, room: GistRoom) {
                                     Text("Post your reply", style = MaterialTheme.typography.bodyMedium, color = colors.faint)
                                 }
                                 BasicTextField(
-                                    value = replyText,
-                                    onValueChange = { replyText = it },
+                                    value = reply,
+                                    onValueChange = { reply = it },
                                     modifier = Modifier.fillMaxWidth(),
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.ink),
                                     cursorBrush = SolidColor(colors.accent),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = { sendReply() }),
                                 )
+                            }
+                            // Beside the box, so it shows above the keyboard while writing.
+                            IconButton(onClick = addLink, enabled = !posting, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Link, "Add a link", Modifier.size(22.dp), tint = if (posting) colors.faint else colors.accent)
                             }
                             Button(
                                 onClick = sendReply,

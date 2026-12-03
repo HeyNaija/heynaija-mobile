@@ -67,8 +67,15 @@ sealed interface Route {
 
     // Full screen, without the tab bar.
     /** A new post, reply or quote; with [gist], a reply in that Gist (to [replyTo], or to the Gist itself). */
-    /** [story]: an update to that story. */
-    data class Compose(val replyTo: Post? = null, val quote: Post? = null, val community: CommunityRef? = null, val gist: String? = null, val story: StoryDraft? = null) : Route
+    /** [story]: an update to that story. [draft]: what was already written for it, elsewhere. */
+    data class Compose(
+        val replyTo: Post? = null,
+        val quote: Post? = null,
+        val community: CommunityRef? = null,
+        val gist: String? = null,
+        val story: StoryDraft? = null,
+        val draft: ComposeDraft? = null,
+    ) : Route
     data class Images(val images: List<PostImage>, val start: Int) : Route
     data class Video(val url: String, val startMs: Long = 0) : Route
     /** [target] is `"postId" to id` or `"handle" to handle`. */
@@ -99,6 +106,13 @@ enum class Tab(val root: Route) {
     Notifications(Route.Notifications),
     Me(Route.Me),
 }
+
+/**
+ * Words written in a smaller box before the full composer took over (the Gist page's
+ * reply box, whose Link button opens it): [start]..[end] was selected there, and the
+ * Link panel opens over it, with those words ready to carry the link.
+ */
+data class ComposeDraft(val text: String, val start: Int, val end: Int)
 
 /** A route on a stack, with the view models its screen made; they go when it is popped. */
 class Entry(val route: Route) : ViewModelStoreOwner {

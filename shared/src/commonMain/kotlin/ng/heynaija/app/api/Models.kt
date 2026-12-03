@@ -131,7 +131,13 @@ data class Post(
     val hiddenByHost: Boolean = false,
     /** The story it is part of (web ADR 0024): its first post with updates, or one of them. */
     val story: PostStory? = null,
-)
+) {
+    /**
+     * Its link card waits behind the cover too, when the card has a picture: a post
+     * marked sensitive could otherwise show one through a link (the web's post-item.tsx).
+     */
+    val coversLinkCard: Boolean get() = coverMedia && linkPreview?.image != null
+}
 
 /** What the composer needs to add an update: the story's first post, the update's number, and the first post to show under the box. */
 data class StoryDraft(val id: String, val next: Int, val start: QuotedPost?)

@@ -84,6 +84,32 @@ class GistApiTest {
     }
 
     @Test
+    fun aReplyCarriesItsLinksBehindWords() = runTest {
+        val server = FakeServer { HttpStatusCode.Created to """{ "id": "r3" }""" }
+
+        server.api.createGistReply("g1", "watch this clip", textLinks = listOf(TextLink(6, 9, "https://example.com/clip")))
+
+        assertEquals(
+            """{"text":"watch this clip","textLinks":[{"start":6,"length":9,"url":"https://example.com/clip"}]}""",
+            server.requests.single().json,
+        )
+    }
+
+    @Test
+    fun aRefusedLinkIsToldByItsCode() = runTest {
+        val server = FakeServer {
+            HttpStatusCode.BadRequest to """{ "code": "text_links_invalid", "message": "the words of a link cannot include a mention or a hashtag" }"""
+        }
+
+        val refused = assertFailsWith<ApiException> {
+            server.api.createGistReply("g1", "thanks @bayo", textLinks = listOf(TextLink(0, 12, "https://example.com")))
+        }
+
+        assertEquals(400, refused.status)
+        assertEquals("text_links_invalid", refused.code)
+    }
+
+    @Test
     fun aRepliesPageSaysWhoMayReply() = runTest {
         val server = FakeServer { HttpStatusCode.OK to """{ "replies": [${postJson("r1")}], "cursor": null, "count": 1, "viewerCanReply": true, "viewerIsHost": false, "replyAudience": "following" }""" }
 
