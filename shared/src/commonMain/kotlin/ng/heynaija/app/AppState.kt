@@ -46,6 +46,7 @@ import ng.heynaija.app.platform.PushDevice
 import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.platform.StoreAge
 import ng.heynaija.app.platform.storeAgeRefusal
+import ng.heynaija.app.theme.ThemeSetting
 import ng.heynaija.app.ui.storyDraft
 
 /** Who is using the app. [Unknown] only while the app starts. */
@@ -125,6 +126,8 @@ class AppState(val platform: Platform) {
     val gifs = GifClient(askKeys = { api.gifSettings().keys })
     val kratos = KratosAuth()
     val navigator = Navigator()
+    /** Light, dark or as the phone is: kept on this phone (Settings). */
+    val theme = ThemeSetting(platform.settings)
 
     private val _account = MutableStateFlow<Account>(Account.Unknown)
     val account: StateFlow<Account> = _account.asStateFlow()

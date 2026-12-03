@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -102,6 +103,7 @@ import ng.heynaija.app.nav.WebLinks
 import ng.heynaija.app.notifications.NotificationsScreen
 import ng.heynaija.app.platform.Platform
 import ng.heynaija.app.platform.PushEvents
+import ng.heynaija.app.platform.SystemTheme
 import ng.heynaija.app.platform.configurePlatformDecoders
 import ng.heynaija.app.profile.EditProfileScreen
 import ng.heynaija.app.profile.MeScreen
@@ -145,7 +147,11 @@ fun App(app: AppState) {
             .crossfade(true)
             .build()
     }
-    HeyNaijaTheme {
+    // The member's choice in Settings; System follows the phone, and changes with it.
+    val choice by app.theme.choice.collectAsStateWithLifecycle()
+    val dark = choice.isDark(systemDark = isSystemInDarkTheme())
+    SystemTheme(choice, dark)
+    HeyNaijaTheme(dark) {
         CompositionLocalProvider(LocalApp provides app) { Root(app) }
     }
 }

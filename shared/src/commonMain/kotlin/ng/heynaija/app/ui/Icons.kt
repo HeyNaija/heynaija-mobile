@@ -165,6 +165,29 @@ object Icons {
         "check",
         "M20 6 9 17l-5-5",
     )
+    // The theme choice, as the web's ThemeSwitch draws it: Monitor for System, Sun for Light, Moon for Dark.
+    val Monitor = lucide(
+        "monitor",
+        "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M8 21h8",
+        "M12 17v4",
+    )
+    val Sun = lucide(
+        "sun",
+        "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+        "M12 2v2",
+        "M12 20v2",
+        "m4.93 4.93 1.41 1.41",
+        "m17.66 17.66 1.41 1.41",
+        "M2 12h2",
+        "M20 12h2",
+        "m6.34 17.66-1.41 1.41",
+        "m19.07 4.93-1.41 1.41",
+    )
+    val Moon = lucide(
+        "moon",
+        "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
+    )
     val Back = lucide(
         "chevron-left",
         "m15 18-6-6 6-6",
