@@ -73,6 +73,13 @@ data class NewPost(
 /** A link behind words: where the words are in the post's text (UTF-16 code units), and the address. */
 data class TextLink(val start: Int, val length: Int, val url: String)
 
+/** Links behind words as a post or a Gist reply sends them. */
+private fun kotlinx.serialization.json.JsonObjectBuilder.putTextLinks(links: List<TextLink>) {
+    put("textLinks", buildJsonArray {
+        for (link in links) add(buildJsonObject { put("start", link.start); put("length", link.length); put("url", link.url) })
+    })
+}
+
 data class NewPoll(val options: List<String>, val multiple: Boolean, val expiresIn: String)
 
 data class NewGif(val provider: String, val id: String, val description: String = "")
@@ -238,11 +245,7 @@ class HeyNaijaApi(
             post.storyOf?.let { put("storyOf", it) }
             if (post.sensitive) put("sensitive", true)
             if (post.announce) put("announce", true)
-            if (post.textLinks.isNotEmpty()) {
-                put("textLinks", buildJsonArray {
-                    for (link in post.textLinks) add(buildJsonObject { put("start", link.start); put("length", link.length); put("url", link.url) })
-                })
-            }
+            if (post.textLinks.isNotEmpty()) putTextLinks(post.textLinks)
         }
         return send("POST", "/posts", body).body()
     }
@@ -580,11 +583,16 @@ class HeyNaijaApi(
             if (cursor != null) parameter("cursor", cursor)
         }
 
-    /** At the top of the Gist's replies, or under [replyTo], a reply in the same Gist. Text only. */
-    suspend fun createGistReply(id: String, text: String, replyTo: String? = null): Created =
+    /**
+     * At the top of the Gist's replies, or under [replyTo], a reply in the same Gist. Text
+     * only, with links behind words ([textLinks], offsets into [text]); the API answers 400
+     * `text_links_invalid` for one it refuses.
+     */
+    suspend fun createGistReply(id: String, text: String, replyTo: String? = null, textLinks: List<TextLink> = emptyList()): Created =
         send("POST", "/gists/${seg(id)}/replies", buildJsonObject {
             put("text", text)
             replyTo?.let { put("replyTo", it) }
+            if (textLinks.isNotEmpty()) putTextLinks(textLinks)
         }).body()
 
     suspend fun setGistReplyLike(id: String, postId: String, on: Boolean) {

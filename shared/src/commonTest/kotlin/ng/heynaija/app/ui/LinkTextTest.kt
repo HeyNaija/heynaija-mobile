@@ -150,9 +150,26 @@ class LinkTextTest {
     fun theWordsOfALinkCannotPassForAnAddress() {
         assertNull(wordsRefusal("this article"))
         assertNull(wordsRefusal("e.g. this one"))
+        // Not a site where the web's pattern says so: after an @ or an _ (Kotlin/Native once read these as sites).
+        assertNull(wordsRefusal("write to ada@gmail.com"))
+        assertNull(wordsRefusal("my_notes.txt"))
         for (bad in listOf("paypal.com", "go to www.gtbank.ng", "https://x.com", "two\nlines", "GTBank.NG login", "a".repeat(201))) {
             assertNotNull(wordsRefusal(bad), bad)
         }
+    }
+
+    @Test
+    fun theWordsOfALinkCannotIncludeAMentionOrAHashtag() {
+        val refused = "The words of a link cannot include a mention or a hashtag. They are links of their own."
+        for (bad in listOf("thanks @bayo", "#EndSARS news", "@amaka_writes", "read (#Naija)", "about #Lagos2027", "news #ẹ̀kọ́")) {
+            assertEquals(refused, wordsRefusal(bad), bad)
+        }
+        // An @ or # that is not a mention or a hashtag is fine, as the API finds them.
+        for (fine in listOf("email me at ada@example", "number #1", "C# notes", "@ab is too short", "a&#x26;b", "this article")) {
+            assertNull(wordsRefusal(fine), fine)
+        }
+        // A web address is refused for being one, first.
+        assertEquals("The words of a link cannot be a web address. Write what it is, like “this article”.", wordsRefusal("@bayo at x.com"))
     }
 
     @Test

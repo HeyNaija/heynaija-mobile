@@ -263,12 +263,23 @@ fun toPost(text: String, short: ShortLink?, words: List<TextLink>): Pair<String,
     return jsTrim(plain) to links.map { it.copy(start = it.start - lead) }
 }
 
+// The web's patterns below start "(?:^|[^\p{L}…_@-])": not after a letter, digit or one of those
+// marks. Here that is a lookbehind, which means the same: Kotlin/Native's regex ignores the plain
+// characters in a negated class that also holds a \p{…} category ([^\p{L}&] matches "&"), so on
+// iOS "ada@gmail.com" read as a site and "a&#x26;b" as a hashtag.
+
 // Words that read as a site, which the API refuses as a link's words (apps/api/src/links/link-text.ts).
 private val LOOKS_LIKE_A_SITE = Regex(
-    "(?:^|[^\\p{L}\\p{N}_@-])(?:[\\p{L}\\p{N}-]+\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?![\\p{L}\\p{N}_-])",
+    "(?<![\\p{L}\\p{N}_@-])(?:[\\p{L}\\p{N}-]+\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?![\\p{L}\\p{N}_-])",
     RegexOption.IGNORE_CASE,
 )
 private val ADDRESS_START = Regex("(?:https?://|www\\.)", RegexOption.IGNORE_CASE)
+
+// A mention or a hashtag in the words, which the API refuses there (apps/api/src/posts/posts.service.ts):
+// each is a link of its own. The web's MENTION_OR_HASHTAG (apps/web/lib/short-link.ts).
+private val MENTION_OR_HASHTAG = Regex(
+    "(?<![\\p{L}\\p{M}\\p{N}_@/&#])(?:@[A-Za-z0-9_]{3,20}(?![\\p{L}\\p{M}\\p{N}_@])|#[\\p{M}\\p{N}_]*\\p{L})",
+)
 
 /** The most a link's words may be, in UTF-16 code units, as the API counts. */
 const val LINK_WORDS_MAX = 200
@@ -278,6 +289,7 @@ fun wordsRefusal(words: String): String? = when {
     words.contains('\r') || words.contains('\n') -> "Keep the words of a link on one line."
     ADDRESS_START.containsMatchIn(words) || LOOKS_LIKE_A_SITE.containsMatchIn(words) ->
         "The words of a link cannot be a web address. Write what it is, like “this article”."
+    MENTION_OR_HASHTAG.containsMatchIn(words) -> "The words of a link cannot include a mention or a hashtag. They are links of their own."
     words.length > LINK_WORDS_MAX -> "Use fewer words for the link."
     else -> null
 }
