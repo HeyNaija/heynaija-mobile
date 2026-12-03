@@ -73,6 +73,10 @@ For each version:
   `docs/deployment/store-review.md`. Add: "HeyNaija is invite-only during its
   beta. Members can report posts and accounts, block and mute, and the rules are
   at heynaija.ng/rules. Accounts are deleted from Settings → Delete your account."
+  The first sentence must match what production does on the day you submit.
+  Joining needs an invite while the server's `inviteOnly` flag is on (check
+  `https://heynaija.ng/api/v1/signup/age`: `"needsInvite": true`). If it is off,
+  leave that sentence out.
 - **User-generated content (Guideline 1.2).** Apple asks for a screen recording
   from a physical device in the App Review notes of every submission. It shows,
   in this order:

@@ -222,8 +222,8 @@ class AppState(val platform: Platform) {
             throw e
         } catch (e: ApiException) {
             if (platform.debug) println("HeyNaija: /v1/me answered ${e.status} ${e.code}")
-            // 401 has already signed out (onSignedOut). A 403 is an invite that was never spent,
-            // or a suspended account: neither can use the app.
+            // 401 has already signed out (onSignedOut). A 403 is an account that joined without
+            // an invite while joining needed one, or a suspended account: neither can use the app.
             if (e.status == 403) forget()
             else if (firstLoad) _account.value = Account.SignedOut
         } catch (e: Exception) {
@@ -433,7 +433,7 @@ class AppState(val platform: Platform) {
         when {
             me == null && route.needsAccount -> navigator.signInFirst(link)
             route.gamesLink && me?.has("games") != true -> say(GAMES_NOT_OPEN)
-            route is Route.SignUp && me != null -> say("You are signed in already, so you do not need an invite.")
+            route is Route.SignUp && me != null -> say("You are signed in already.")
             fromNotification -> navigator.openFromNotification(route)
             else -> navigator.openFromLink(route)
         }

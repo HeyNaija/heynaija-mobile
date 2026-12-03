@@ -263,13 +263,13 @@ private fun VisitorCard() {
             Text("Your town square.", style = MaterialTheme.typography.headlineMedium, color = colors.ink)
             Spacer(Modifier.height(6.dp))
             Text(
-                "HeyNaija is open by invite while it grows. Sign in, or join with the code someone sent you.",
+                "Sign in, or join HeyNaija.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
             )
             Spacer(Modifier.height(14.dp))
             Row {
-                PrimaryButton("Join with an invite", { app.navigator.push(Route.SignUp()) }, Modifier.weight(1f))
+                PrimaryButton("Join HeyNaija", { app.navigator.push(Route.SignUp()) }, Modifier.weight(1f))
                 Spacer(Modifier.width(10.dp))
                 SecondaryButton("Sign in", { app.navigator.push(Route.SignIn) }, Modifier.weight(1f))
             }
