@@ -3,6 +3,7 @@ package ng.heynaija.app.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,12 +47,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -227,6 +232,21 @@ data class LinkPanel(val words: String = "", val link: String = "", val error: S
     }
 }
 
+/**
+ * The Link panel opening over [start]..[end] of [text] (either way round). Words selected
+ * there carry the link; with none, the words it held when it last closed ([kept]) come
+ * back, and so does its address.
+ */
+fun linkPanelFor(text: String, start: Int, end: Int, kept: LinkPanel?): LinkPanel {
+    val from = minOf(start, end).coerceIn(0, text.length)
+    val to = maxOf(start, end).coerceIn(0, text.length)
+    val selected = jsTrim(text.substring(from, to)).takeUnless { '\r' in it || '\n' in it }.orEmpty()
+    return LinkPanel(words = selected.ifEmpty { kept?.words.orEmpty() }, link = kept?.link.orEmpty(), start = from, end = to)
+}
+
+/** What to keep of the Link panel when it closes without adding: what was typed in it, if anything. */
+fun LinkPanel.kept(): LinkPanel? = takeIf { words.isNotBlank() || link.isNotBlank() }?.copy(error = null)
+
 /** The card the first link in the box will have, for the address as written. */
 data class FoundPreview(val written: String, val preview: LinkPreview)
 
@@ -270,6 +290,10 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     val state: StateFlow<ComposeState> = _state.asStateFlow()
     private val uploads = mutableMapOf<Int, Job>()
     private var nextKey = 0
+    /** What the Link panel held when it last closed without adding: opening it again brings it back. */
+    private var keptLink: LinkPanel? = null
+    /** The poll last taken off the post: putting a poll back brings its choices back, as on the web. */
+    private var keptPoll: PollDraft? = null
 
     private val _mentions = MutableStateFlow<List<MemberSummary>>(emptyList())
     /** Members to offer for the @mention being typed; empty when there is none. */
@@ -334,18 +358,18 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
 
     /**
      * Opens the Link button's panel for the box's selection [start]..[end] (either way
-     * round), with the words selected there ready to carry the link.
+     * round), with the words selected there ready to carry the link. What it held when
+     * it last closed comes back; words selected in the box come first.
      */
     fun openLinkPanel(start: Int, end: Int) {
-        val text = _state.value.text
-        val from = minOf(start, end).coerceIn(0, text.length)
-        val to = maxOf(start, end).coerceIn(0, text.length)
-        val words = jsTrim(text.substring(from, to))
-        _state.update { it.copy(linkPanel = LinkPanel(words = if ('\r' in words || '\n' in words) "" else words, start = from, end = to)) }
+        _state.update { it.copy(linkPanel = linkPanelFor(it.text, start, end, keptLink)) }
     }
 
-
-    fun closeLinkPanel() = _state.update { it.copy(linkPanel = null) }
+    /** Closes the Link panel, keeping what was typed in it for the next time it opens. */
+    fun closeLinkPanel() {
+        keptLink = _state.value.linkPanel?.kept()
+        _state.update { it.copy(linkPanel = null) }
+    }
 
     fun setLinkPanel(change: (LinkPanel) -> LinkPanel) = _state.update { s -> s.copy(linkPanel = s.linkPanel?.let { change(it).copy(error = null) }) }
 
@@ -370,6 +394,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
             return null
         }
         val added = ng.heynaija.app.ui.addLink(s.text, panel.start, panel.end, words, link, s.wordLinks)
+        keptLink = null
         _state.update { it.copy(text = added.text, wordLinks = added.links, linkPanel = null, error = null) }
         return added.text to added.caret
     }
@@ -541,7 +566,11 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
 
     fun toggleSensitive() = _state.update { it.copy(sensitive = !it.sensitive) }
 
-    fun togglePoll() = _state.update { it.copy(poll = if (it.poll == null) PollDraft() else null, gif = null) }
+    /** Puts a poll on the post or takes it off. Its choices are kept, so putting it back loses nothing. */
+    fun togglePoll() {
+        _state.value.poll?.let { keptPoll = it }
+        _state.update { it.copy(poll = if (it.poll == null) keptPoll ?: PollDraft() else null, gif = null) }
+    }
 
     fun setPoll(change: (PollDraft) -> PollDraft) = _state.update { s -> s.copy(poll = s.poll?.let(change)) }
 
@@ -625,6 +654,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
  * it in a sheet over the page it was asked from ([ReplySheet]), which passes
  * [onClose] and hears through [onDraft] whether anything has been written yet.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: (Boolean) -> Unit = {}) {
     val app = LocalApp.current
@@ -688,6 +718,14 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
         field = TextFieldValue(text, TextRange(caret))
         runCatching { focus.requestFocus() }
     }
+    // Closing keeps what was typed in the panel for next time, and goes back to the box.
+    fun closeTheLinkPanel() {
+        viewModel.closeLinkPanel()
+        runCatching { focus.requestFocus() }
+    }
+    // Back closes the panel before it leaves the page. It leaves the keyboard down: on Android the
+    // first Back put it away.
+    BackHandler(enabled = panelOpen) { viewModel.closeLinkPanel() }
     // The short label and the links behind words, tinted in the box, as on the web.
     val linkTint = colors.accent.copy(alpha = 0.22f)
     val highlights = linkRanges(field.text, state.short, state.wordLinks)
@@ -703,7 +741,16 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             onBack = close,
             backIcon = Icons.Close,
         )
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                // A tap around what is written closes the Link panel, as a tap outside a menu closes it. A tap in
+                // the box does not: choosing other words there moves where the link goes. The poll stays: it is
+                // part of the post, and only its Remove or the Poll button takes it off.
+                .then(if (panelOpen) Modifier.pointerInput(Unit) { detectTapGestures { closeTheLinkPanel() } } else Modifier)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
             if (reply != null) ReplyingTo(reply) else if (gist != null) ReplyingToGist() else route.story?.let { AddingTo(it) }
             Row {
                 Avatar(me.handle, me.avatar, 40.dp)
@@ -748,7 +795,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     if (viewModel.offersAnnounce(state)) {
                         AnnounceToggle(state.announce, viewModel.announceWait(state, now)) { viewModel.toggleAnnounce() }
                     }
-                    state.linkPanel?.let { LinkPanelEditor(it, viewModel, wordsFocus, linkFocus, ::addTheLink) }
+                    state.linkPanel?.let { LinkPanelEditor(it, viewModel, wordsFocus, linkFocus, ::addTheLink, ::closeTheLinkPanel) }
                     state.poll?.let { PollEditor(it, viewModel) }
                     route.quote?.let { quoted ->
                         Spacer(Modifier.height(12.dp))
@@ -797,7 +844,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             // Every reply takes links behind words, a Gist's too, as on the web.
             ToolButton(Icons.Link, if (panelOpen) "Close the link panel" else "Add a link", enabled = !state.posting, active = panelOpen) {
                 if (panelOpen) {
-                    viewModel.closeLinkPanel()
+                    closeTheLinkPanel()
                 } else {
                     viewModel.openLinkPanel(field.selection.start, field.selection.end)
                 }
@@ -1165,11 +1212,26 @@ private fun tinted(ranges: List<IntRange>, tint: Color) = VisualTransformation {
  * the link; without, the address goes into the text as written.
  */
 @Composable
-private fun LinkPanelEditor(panel: LinkPanel, viewModel: ComposeViewModel, wordsFocus: FocusRequester, linkFocus: FocusRequester, onAdd: () -> Unit) {
+private fun LinkPanelEditor(
+    panel: LinkPanel,
+    viewModel: ComposeViewModel,
+    wordsFocus: FocusRequester,
+    linkFocus: FocusRequester,
+    onAdd: () -> Unit,
+    onClose: () -> Unit,
+) {
     val colors = HeyNaija.colors
     Column(
-        Modifier.padding(top = 12.dp).fillMaxWidth().clip(Radii.card).border(1.dp, colors.lineStrong, Radii.card).padding(12.dp),
+        Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .clip(Radii.card)
+            .border(1.dp, colors.lineStrong, Radii.card)
+            // A tap on the panel's own labels is not a tap outside it.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp),
     ) {
+        PanelHeader("Add a link", "Close", "Close the link panel", onClose)
         Text("Words", style = MaterialTheme.typography.labelMedium, color = colors.ink)
         Spacer(Modifier.height(6.dp))
         PanelField(
@@ -1231,9 +1293,12 @@ private fun PollEditor(poll: PollDraft, viewModel: ComposeViewModel) {
     val colors = HeyNaija.colors
     var length by remember { mutableStateOf(false) }
     Column(
-        Modifier.padding(top = 12.dp).fillMaxWidth().clip(Radii.card).border(1.dp, colors.lineStrong, Radii.card).padding(12.dp),
+        Modifier.padding(top = 12.dp).fillMaxWidth().clip(Radii.card).border(1.dp, colors.lineStrong, Radii.card)
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Its choices are kept: the Poll button puts it back as it was.
+        PanelHeader("Poll", "Remove", "Remove the poll") { viewModel.togglePoll() }
         poll.options.forEachIndexed { index, option ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -1348,6 +1413,11 @@ private fun SensitiveToggle(on: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/**
+ * A button in the rail. [active] (the poll or the Link panel is open) fills it and edges it
+ * in green, as the composer's other switches are, so it is told apart by more than a shade
+ * of green (WCAG 1.4.1).
+ */
 @Composable
 private fun ToolButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     val colors = HeyNaija.colors
@@ -1355,10 +1425,37 @@ private fun ToolButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         Modifier.size(44.dp).clip(Radii.control).clickable(enabled = enabled, onClick = onClick, onClickLabel = label),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, Modifier.size(22.dp), tint = when {
-            !enabled -> colors.faint
-            active -> colors.accentStrong
-            else -> colors.accent
-        })
+        Box(
+            Modifier
+                .size(38.dp)
+                .then(if (active) Modifier.clip(Radii.control).background(colors.accentSoft).border(1.dp, colors.accent, Radii.control) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, label, Modifier.size(22.dp), tint = when {
+                !enabled -> colors.faint
+                active -> colors.accentStrong
+                else -> colors.accent
+            })
+        }
+    }
+}
+
+/** A panel's name, with the way to put it away on the right. */
+@Composable
+private fun PanelHeader(title: String, action: String, actionLabel: String, onAction: () -> Unit) {
+    val colors = HeyNaija.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.ink)
+        Box(
+            Modifier
+                .offset(x = 8.dp)
+                .heightIn(min = 40.dp)
+                .clip(Radii.control)
+                .clickable(onClickLabel = actionLabel, onClick = onAction)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(action, style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
+        }
     }
 }
