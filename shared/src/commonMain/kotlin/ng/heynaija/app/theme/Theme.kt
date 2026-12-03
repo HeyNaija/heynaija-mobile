@@ -34,9 +34,11 @@ object Radii {
 private val COMPACT_WIDTH = 360.dp
 
 /**
- * Light or dark with the system, like the web app's "system" theme. Text follows
- * the phone's own text size setting, as in other apps; on a small screen it is
- * one step (1/16) smaller, as Bluesky's smaller setting is.
+ * Light or dark: App passes what the member chose in Settings ([ThemeChoice]),
+ * which by default follows the phone, as the web's "System" does. Screens ask
+ * `HeyNaija.colors.dark`, not isSystemInDarkTheme(), which is the phone's on
+ * Android. Text follows the phone's own text size setting, as in other apps; on
+ * a small screen it is one step (1/16) smaller, as Bluesky's smaller setting is.
  */
 @Composable
 fun HeyNaijaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -221,13 +223,18 @@ fun Empty(message: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A row in a settings-like list: an icon, a label, and what pressing it does. */
+/**
+ * A row in a settings-like list: an icon, a label, and what pressing it does.
+ * With [selected] it is one of a set of choices, and screen readers say whether
+ * it is the one chosen; give its radio button no onClick of its own.
+ */
 @Composable
 fun MenuRow(
     label: String,
     icon: ImageVector? = null,
     detail: String? = null,
     danger: Boolean = false,
+    selected: Boolean? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
@@ -235,7 +242,13 @@ fun MenuRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .let {
+                when {
+                    onClick == null -> it
+                    selected != null -> it.selectable(selected, role = Role.RadioButton, onClick = onClick)
+                    else -> it.clickable(onClick = onClick)
+                }
+            }
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

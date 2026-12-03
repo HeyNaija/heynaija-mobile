@@ -46,6 +46,7 @@ import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
+import ng.heynaija.app.theme.ThemeChoice
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Confirm
 import ng.heynaija.app.ui.Field
@@ -72,6 +73,13 @@ private fun Group(rows: List<@Composable () -> Unit>) {
     }
 }
 
+/** The web's icon for each theme (apps/web/app/ui/theme-switch.tsx). */
+private val ThemeChoice.icon get() = when (this) {
+    ThemeChoice.System -> Icons.Monitor
+    ThemeChoice.Light -> Icons.Sun
+    ThemeChoice.Dark -> Icons.Moon
+}
+
 @Composable
 fun SettingsScreen() {
     val app = LocalApp.current
@@ -79,6 +87,7 @@ fun SettingsScreen() {
     var signingOut by remember { mutableStateOf(false) }
     val web = Servers.current.web
     val open = { path: String -> { app.openLink(path) } }
+    val theme by app.theme.choice.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = { app.navigator.pop() })
@@ -94,6 +103,21 @@ fun SettingsScreen() {
                     add { MenuRow("Email, handle and sign-in", Icons.Mail, detail = "On the web, for now") { app.openInBrowser("$web/settings") } }
                 })
             }
+            // As on the web's Settings, and kept on this phone only (ThemeSetting). It applies at once.
+            SectionTitle("THEME")
+            Group(ThemeChoice.entries.map { choice ->
+                {
+                    MenuRow(choice.label, choice.icon, selected = choice == theme, trailing = {
+                        RadioButton(choice == theme, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = HeyNaija.colors.accent))
+                    }) { app.theme.choose(choice) }
+                }
+            })
+            Text(
+                "System follows your device. This choice is saved on this device only.",
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeyNaija.colors.muted,
+            )
             // Google Play's Child Safety Standards ask for a way to report from inside the app, about anything.
             SectionTitle("HELP AND SAFETY")
             Group(listOf(
