@@ -641,7 +641,9 @@ data class PushKey(val publicKey: String? = null, val app: Boolean = false, val 
 
 /**
  * `GET /v1/signup/age`. A server from before 8 November 2026 says nothing of
- * [asksBirthDate], and asked for a date then.
+ * [asksBirthDate], and asked for a date then. [needsInvite] is whether joining
+ * asks for an invite code (the server's inviteOnly flag); a server from before
+ * that was a choice says nothing of it, and always asked for one.
  */
 @Serializable
-data class SignupAge(val joinAge: Int = 18, val asksBirthDate: Boolean = true)
+data class SignupAge(val joinAge: Int = 18, val asksBirthDate: Boolean = true, val needsInvite: Boolean = true)

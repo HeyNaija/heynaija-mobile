@@ -181,4 +181,25 @@ class KratosAuthTest {
         val body = (server.requests.single().body as TextContent).text
         assertTrue(""""transient_payload":{"invite_code":"HN-1234","adult_declared":true}""" in body, body)
     }
+
+    @Test
+    fun joiningWithoutAnInviteSendsAnEmptyCode() = runTest {
+        // While joining needs no invite and no link brought one, the server's webhooks read an empty code.
+        val server = FakeServer { HttpStatusCode.BadRequest to flow("sent_email") }
+
+        server.kratos.sendSignupCode("f1", "ada@example.com", "ada", SignupExtras("", adultDeclared = true))
+
+        val body = (server.requests.single().body as TextContent).text
+        assertTrue(""""transient_payload":{"invite_code":"","adult_declared":true}""" in body, body)
+    }
+
+    @Test
+    fun joiningWithGoogleWithoutAnInviteSendsAnEmptyCodeAndTheDate() = runTest {
+        val server = FakeServer { HttpStatusCode.OK to """{ "session_token": "ory_st_new", "session": {} }""" }
+
+        assertEquals(AuthStep.Done("ory_st_new"), server.kratos.signupWith("r1", google, "ada", SignupExtras("", "1990-04-12")))
+
+        val body = (server.requests.single().body as TextContent).text
+        assertTrue(""""transient_payload":{"invite_code":"","birth_date":"1990-04-12"}""" in body, body)
+    }
 }

@@ -30,7 +30,7 @@ import kotlinx.serialization.json.put
  * [ConfirmEmail]: Google or Apple vouched for an address that already has an
  * account, which confirms an emailed code in sign-in [flow] before the provider
  * is linked to it (infra/kratos/policy in the web repository). [NoAccount]: the
- * provider is fine, but nobody has joined with it; joining takes an invite.
+ * provider is fine, but nobody has joined with it yet.
  */
 sealed interface AuthStep {
     data object Sent : AuthStep
@@ -54,6 +54,11 @@ data class IdToken(val provider: String, val idToken: String, val nonce: String,
  * What a signup carries that is not an account trait: read by the registration
  * hooks (ADR 0022). The age is either the "I am 18 or older" box ([adultDeclared])
  * or, while the server asks for one, a date of birth.
+ *
+ * [inviteCode] is the code typed in, or the one an invite link brought. While
+ * joining needs no invite, the server checks none: a link's code still goes, so
+ * the server can spend it to record where someone came from, and without a link
+ * the code is empty.
  */
 data class SignupExtras(val inviteCode: String, val birthDate: String? = null, val adultDeclared: Boolean = false)
 
@@ -103,7 +108,7 @@ class KratosAuth(
             put("code", code)
         })
 
-    /** Emails a signup code; the invite and age are checked when the code comes back. */
+    /** Emails a signup code; the age, and the invite while joining needs one, are checked when the code comes back. */
     suspend fun sendSignupCode(flow: String, email: String, handle: String, extras: SignupExtras): AuthStep =
         submit("registration", flow, null, signupBody(email, handle, extras, code = null))
 

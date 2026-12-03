@@ -5,11 +5,12 @@ network built toward community ownership. The web app, API and everything
 behind them are in [HeyNaija/heynaija](https://github.com/HeyNaija/heynaija).
 
 **Status:** getting ready for the stores ([docs/release.md](docs/release.md)).
-Members can sign in and join with an invite (by emailed code, with Google, and on
-iOS with Apple), read the feeds, threads, profiles and communities, post with pictures,
+Members can sign in and join (by emailed code, with Google, and on iOS with
+Apple), read the feeds, threads, profiles and communities, post with pictures,
 polls and video, reply, like, repost, quote, bookmark, search, get notifications
 in the app and as push notifications, and listen and speak in Gists, the live
-audio rooms. [docs/plan.md](docs/plan.md) has what is done, what is left (Gists
+audio rooms. Joining asks for an invite while the server's `inviteOnly` flag is
+on. [docs/plan.md](docs/plan.md) has what is done, what is left (Gists
 in the background, links that open the app), and what the backend still needs.
 
 ## How it fits together
@@ -100,7 +101,7 @@ microphone, and the iOS simulator can only speak if macOS lets Simulator use the
 microphone (System Settings, Privacy & Security, Microphone).
 
 Sign-in codes land in Mailpit, at http://127.0.0.1:8026. Make an invite with
-`pnpm invite:create` in the web repository.
+`pnpm invite:create` in the web repository, for when joining needs one.
 
 Push on the iOS simulator works on a Mac with Apple silicon once the Xcode
 project has a team (`TEAM_ID` in `iosApp/Configuration/Config.xcconfig`) and the

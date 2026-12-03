@@ -288,7 +288,7 @@ class LinksTest {
         navigator.signInFirst(round)
         assertEquals(Route.SignIn, navigator.top.route)
         assertEquals(round, navigator.afterSignIn)
-        // "Join with an invite" swaps the form; the link is still waiting.
+        // "Join HeyNaija" swaps the form; the link is still waiting.
         navigator.replace(Route.SignUp())
         assertEquals(round, navigator.afterSignIn)
         // A second link while the form is open takes over, without a second form.
@@ -340,7 +340,7 @@ class LinksTest {
         assertNull(navigator.beforeSignIn)
         navigator.push(Route.SignIn)
         assertEquals(Route.Gist(gist), navigator.beforeSignIn)
-        // "Join with an invite" on the sign-in form swaps it for the sign-up one.
+        // "Join HeyNaija" on the sign-in form swaps it for the sign-up one.
         navigator.replace(Route.SignUp())
         assertEquals(Route.Gist(gist), navigator.beforeSignIn)
     }

@@ -86,9 +86,9 @@ import ng.heynaija.app.ui.TopBar
 
 private const val CONNECTION = "Something went wrong. Check your connection and try again."
 
-/** A form screen: the close button, a heading, a line under it, and the fields. */
+/** A form screen: the close button, a heading, a line under it (none while it waits for the server), and the fields. */
 @Composable
-private fun FormPage(title: String, lead: String, onClose: (() -> Unit)?, content: @Composable () -> Unit) {
+private fun FormPage(title: String, lead: String?, onClose: (() -> Unit)?, content: @Composable () -> Unit) {
     val colors = HeyNaija.colors
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(null, onBack = onClose, backIcon = Icons.Close)
@@ -97,7 +97,7 @@ private fun FormPage(title: String, lead: String, onClose: (() -> Unit)?, conten
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
-            Text(lead, style = MaterialTheme.typography.bodyLarge, color = colors.muted)
+            if (lead != null) Text(lead, style = MaterialTheme.typography.bodyLarge, color = colors.muted)
             content()
         }
     }
@@ -113,11 +113,13 @@ private fun AuthStep.Refused.first(): String = messages[""] ?: messages.values.f
 /**
  * A sign-in the phone has of its own, besides the emailed code: Google's on
  * Android, Apple's on iOS (ADR 0026 in the web repository). [name] is how the
- * screens speak of it; [note] says what it gives HeyNaija.
+ * screens speak of it; [note] says what it gives HeyNaija; [joinButton] is the
+ * words on its button when joining.
  */
 private class Provider(
     val name: String,
     val note: String,
+    val joinButton: String,
     val signIn: suspend () -> SignInResult,
     val button: @Composable (onClick: () -> Unit, joining: Boolean, enabled: Boolean, busy: Boolean) -> Unit,
 )
@@ -134,11 +136,13 @@ private fun rememberProviders(): List<Provider> {
                 Provider(
                     "Apple",
                     "Apple gives HeyNaija your email address, or one that forwards to it if you hide yours, and nothing else.",
+                    // Apple's own button, as ASAuthorizationAppleIDButtonTypeSignUp words it.
+                    "Sign up with Apple",
                     it::signIn,
                 ) { onClick, joining, enabled, busy -> it.Button(onClick, joining, enabled && !busy, Modifier.fillMaxWidth().height(44.dp)) }
             },
             if (google != null && google.offeredOn(server)) {
-                Provider("Google", "Google gives HeyNaija your email address, and nothing else.", { google.signIn(server) }) { onClick, _, enabled, busy ->
+                Provider("Google", "Google gives HeyNaija your email address, and nothing else.", "Continue with Google", { google.signIn(server) }) { onClick, _, enabled, busy ->
                     GoogleButton(onClick, enabled, busy)
                 }
             } else {
@@ -237,7 +241,7 @@ fun SignInScreen() {
                 if (step.email?.endsWith("@privaterelay.appleid.com") == true) {
                     "Apple hid your email, so it matches no HeyNaija account. To connect Apple, stop using Apple with HeyNaija in your iPhone’s Settings, then continue with Apple and share your email. Or sign in with your email."
                 } else {
-                    "No one has joined HeyNaija with ${step.email ?: "that ${provider.name} account"} yet. Joining takes an invite: choose ${provider.name} when you join."
+                    "No one has joined HeyNaija with ${step.email ?: "that ${provider.name} account"} yet. To make an account, choose Join HeyNaija, then ${provider.joinButton}."
                 }
             is AuthStep.Refused -> error = step.first()
             AuthStep.Expired -> error = "That took too long. Try again."
@@ -273,7 +277,7 @@ fun SignInScreen() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)
                 Text(
-                    "Join with an invite",
+                    "Join HeyNaija",
                     Modifier.clickable { app.navigator.replace(Route.SignUp()) },
                     style = MaterialTheme.typography.labelLarge,
                     color = HeyNaija.colors.accentStrong,
@@ -410,15 +414,31 @@ private fun ServerNote() {
     )
 }
 
-private enum class JoinStep { Invite, Age, Account, Code, Link }
+/**
+ * The Join screen's pages. [Start] has the invite code, while joining needs one,
+ * and the "I am 18 or older" box, unless the server asks for a date of birth
+ * instead ([Age]). [Code] and [Link] come after [Account].
+ */
+internal enum class JoinStep { Start, Age, Account, Code, Link }
 
 /**
- * Joining, in the web's order (/join, then /signup): the invite, the date of
- * birth, then the handle and either an email (and the code sent to it) or
- * Google or Apple, which give the email. The invite and date go with the signup
- * as its transient payload, and the API decides again when the account is made
- * (ADR 0022 in the web repository). Either for an address that already has an
- * account signs in to it instead, after an emailed code, and spends no invite.
+ * The pages before the emailed code, in order, as the server's `GET /v1/signup/age`
+ * decides them. With no invite to ask for and a date of birth asked instead of the
+ * box, [JoinStep.Start] would have nothing on it, so joining opens on [JoinStep.Age].
+ */
+internal fun joinSteps(needsInvite: Boolean, asksBirthDate: Boolean): List<JoinStep> = buildList {
+    if (needsInvite || !asksBirthDate) add(JoinStep.Start)
+    if (asksBirthDate) add(JoinStep.Age)
+    add(JoinStep.Account)
+}
+
+/**
+ * Joining, in the web's order (/join, then /signup): the invite while joining
+ * needs one, the age, then the handle and either an email (and the code sent to
+ * it) or Google or Apple, which give the email. The invite and age go with the
+ * signup as its transient payload, and the API decides again when the account is
+ * made (ADR 0022 in the web repository). Either for an address that already has
+ * an account signs in to it instead, after an emailed code, and spends no invite.
  */
 @Composable
 fun SignUpScreen(initialInvite: String = "") {
@@ -426,13 +446,17 @@ fun SignUpScreen(initialInvite: String = "") {
     val scope = rememberCoroutineScope()
     val providers = rememberProviders()
     val ageSignals = rememberAgeSignals()
-    var step by rememberSaveable { mutableStateOf(JoinStep.Invite) }
-    // An invite link (/join?code=…) fills in its code.
+    // The page, once the person has moved on from the first; null is the first, whichever the server makes it.
+    var step by rememberSaveable { mutableStateOf<JoinStep?>(null) }
+    // An invite link (/join?code=…) fills in its code. While joining needs no invite, it goes along unseen.
     var invite by rememberSaveable { mutableStateOf(initialInvite) }
     var birth by rememberSaveable(stateSaver = BirthDate.Saver) { mutableStateOf(BirthDate()) }
     var confirmed by rememberSaveable { mutableStateOf(false) }
-    // Whether this server asks for a date of birth or the "I am 18 or older" box; null until it says.
+    // Whether this server asks for a date of birth or the "I am 18 or older" box, and for an
+    // invite code; null until it says. Nothing that depends on them shows before then, so the
+    // code field never appears only to go.
     var asksBirthDate by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var needsInvite by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var adult by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var handle by rememberSaveable { mutableStateOf("") }
@@ -450,17 +474,22 @@ fun SignUpScreen(initialInvite: String = "") {
         if (asksBirthDate == true) SignupExtras(invite.trim(), birthDate = birth.iso()) else SignupExtras(invite.trim(), adultDeclared = true)
     }
     LaunchedEffect(Unit) {
-        if (asksBirthDate == null) {
-            // Unreachable, or from before the question was a choice: a date, as servers asked then.
-            asksBirthDate = try {
-                app.api.signupAge().asksBirthDate
+        if (asksBirthDate == null || needsInvite == null) {
+            val answer = try {
+                app.api.signupAge()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                true
+                null
             }
+            // Unreachable: a date and an invite, as servers asked before either was a choice.
+            asksBirthDate = answer?.asksBirthDate ?: true
+            needsInvite = answer?.needsInvite ?: true
         }
     }
+    val steps = needsInvite?.let { invites -> asksBirthDate?.let { dates -> joinSteps(invites, dates) } }
+    val first = steps?.first() ?: JoinStep.Start
+    val page = step ?: first
 
     fun run(block: suspend () -> Unit) {
         busy = true
@@ -531,9 +560,26 @@ fun SignUpScreen(initialInvite: String = "") {
     }
 
     val close = { app.navigator.pop(); Unit }
-    when (step) {
-        JoinStep.Invite -> FormPage("Join HeyNaija", "HeyNaija is open by invite while it grows. Enter the code someone sent you.", close) {
-            Field(invite, { invite = it.uppercase() }, "Invite code", placeholder = "HN-XXXX-XXXX-XXXX", onDone = { })
+    fun next(from: JoinStep) {
+        val list = steps ?: return
+        step = list[list.indexOf(from) + 1]
+        error = null
+    }
+    fun back(from: JoinStep) {
+        val before = steps?.let { it.getOrNull(it.indexOf(from) - 1) }
+        if (before == null) close() else { step = before; error = null }
+    }
+    when (page) {
+        JoinStep.Start -> FormPage(
+            "Join HeyNaija",
+            when (needsInvite) {
+                true -> "HeyNaija is open by invite while it grows. Enter the code someone sent you."
+                false -> "Confirm your age, then make your account."
+                null -> null
+            },
+            close,
+        ) {
+            if (needsInvite == true) Field(invite, { invite = it.uppercase() }, "Invite code", placeholder = "HN-XXXX-XXXX-XXXX", onDone = { })
             // As /join on the web: the box, unless the server asks for a date of birth (the next step then).
             if (asksBirthDate == false) AdultBox(adult) { adult = it }
             FormError(error)
@@ -541,35 +587,39 @@ fun SignUpScreen(initialInvite: String = "") {
                 run {
                     // Where the law asks, the app store confirms the age before anything else.
                     app.ageRefusal(ageSignals)?.let { error = it; return@run }
-                    if (app.api.inviteUsable(invite.trim())) step = if (asksBirthDate == true) JoinStep.Age else JoinStep.Account
-                    else error = "That invite code is not valid. Check it, or ask whoever invited you for a new one."
+                    if (needsInvite == true && !app.api.inviteUsable(invite.trim())) {
+                        error = "That invite code is not valid. Check it, or ask whoever invited you for a new one."
+                    } else {
+                        next(JoinStep.Start)
+                    }
                 }
-            }, Modifier.fillMaxWidth(), enabled = invite.isNotBlank() && asksBirthDate != null && (asksBirthDate == true || adult), busy = busy)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Already a member? ", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)
-                Text("Sign in", Modifier.clickable { app.navigator.replace(Route.SignIn) }, style = MaterialTheme.typography.labelLarge, color = HeyNaija.colors.accentStrong)
-            }
+            }, Modifier.fillMaxWidth(), enabled = (needsInvite == false || invite.isNotBlank()) && (asksBirthDate == true || adult), busy = busy || steps == null)
+            AlreadyAMember()
         }
-        JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for adults while it is in beta.", { step = JoinStep.Invite }) {
+        JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for adults while it is in beta.", { back(JoinStep.Age) }) {
             BirthDateFields(birth, { birth = it }, confirmed, { confirmed = it })
             FormError(error)
             PrimaryButton("Continue", {
                 val date = birth.iso() ?: return@PrimaryButton
                 run {
+                    // When this is the first page, the app store's check comes here. After the first
+                    // page it has passed already, and this answers at once.
+                    app.ageRefusal(ageSignals)?.let { error = it; return@run }
                     val (outcome, joinAge) = app.api.checkAge(date)
                     when (outcome) {
-                        "allowed" -> step = JoinStep.Account
+                        "allowed" -> next(JoinStep.Age)
                         "too_young" -> error = "Sorry, you cannot join HeyNaija yet: it is open to people aged $joinAge and over."
                         else -> error = "That is not a real date. Check the day, month and year."
                     }
                 }
             }, Modifier.fillMaxWidth(), enabled = birth.iso() != null && confirmed, busy = busy)
+            if (first == JoinStep.Age) AlreadyAMember()
         }
         JoinStep.Account -> FormPage(
             "Make your account",
             if (providers.isNotEmpty()) "Choose your handle, then join with your email or with ${providers.joinToString(" or ") { it.name }}. No password needed."
             else "We will email you a code to finish. No password needed.",
-            { step = if (asksBirthDate == true) JoinStep.Age else JoinStep.Invite },
+            { back(JoinStep.Account) },
         ) {
             Field(
                 handle,
@@ -608,7 +658,8 @@ fun SignUpScreen(initialInvite: String = "") {
         }
         JoinStep.Link -> FormPage(
             "You already have an account",
-            "$linking confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $linking is connected to the account after that, and your invite is not used.",
+            "$linking confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $linking is connected to the account after that" +
+                if (invite.isNotBlank()) ", and your invite is not used." else ".",
             { step = JoinStep.Account },
         ) {
             Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword)
@@ -626,6 +677,16 @@ fun SignUpScreen(initialInvite: String = "") {
                 }
             }, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
         }
+    }
+}
+
+/** "Already a member? Sign in", on the Join screen's first page. */
+@Composable
+private fun AlreadyAMember() {
+    val app = LocalApp.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Already a member? ", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)
+        Text("Sign in", Modifier.clickable { app.navigator.replace(Route.SignIn) }, style = MaterialTheme.typography.labelLarge, color = HeyNaija.colors.accentStrong)
     }
 }
 

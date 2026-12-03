@@ -62,6 +62,24 @@ class HeyNaijaApiTest {
     }
 
     @Test
+    fun joiningNeedsAnInviteUnlessTheServerSaysItDoesNot() = runTest {
+        val open = FakeServer { HttpStatusCode.OK to """{ "joinAge": 18, "asksBirthDate": false, "needsInvite": false }""" }
+        assertEquals(SignupAge(joinAge = 18, asksBirthDate = false, needsInvite = false), open.api.signupAge())
+        assertEquals("https://test.heynaija.ng/api/v1/signup/age", open.requests.single().url.toString())
+        val inviteOnly = FakeServer { HttpStatusCode.OK to """{ "joinAge": 18, "asksBirthDate": false, "needsInvite": true }""" }
+        assertTrue(inviteOnly.api.signupAge().needsInvite)
+        // A server from before the inviteOnly flag says nothing of it, and always asked for a code.
+        val older = FakeServer { HttpStatusCode.OK to """{ "joinAge": 18, "asksBirthDate": false }""" }
+        assertEquals(SignupAge(joinAge = 18, asksBirthDate = false, needsInvite = true), older.api.signupAge())
+        // And one from before 8 November 2026 asked for a date of birth too.
+        val oldest = FakeServer { HttpStatusCode.OK to """{ "joinAge": 18 }""" }
+        assertEquals(SignupAge(joinAge = 18, asksBirthDate = true, needsInvite = true), oldest.api.signupAge())
+        // A null takes the default, as everywhere in the API's answers.
+        val unsure = FakeServer { HttpStatusCode.OK to """{ "joinAge": 18, "asksBirthDate": false, "needsInvite": null }""" }
+        assertTrue(unsure.api.signupAge().needsInvite)
+    }
+
+    @Test
     fun applesCodeGoesToTheApiToBeKept() = runTest {
         val server = FakeServer(token = "ory_st_abc") { HttpStatusCode.NoContent to "" }
 

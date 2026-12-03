@@ -17,12 +17,15 @@ What the apps do now, what comes next, and what the backend
   Credential Manager's "Sign in with Google" gives an ID token for Kratos's
   Google client, sent with its nonce to the native flow. A Google address that
   already has an account confirms an emailed code once and Google is connected
-  (the web repository's Kratos policy); one nobody has joined with is told that
-  joining takes an invite, and joining with Google takes the handle from the
+  (the web repository's Kratos policy); one nobody has joined with is told to
+  choose Join HeyNaija, and joining with Google takes the handle from the
   form and the email from Google. Google needs an Android OAuth client in the
   same Google Cloud project as the web client, for the package `ng.heynaija.app`
-  and each signing certificate's SHA-1 (see "Google sign-in" below). Joining asks for the invite, the date
-  of birth and the handle, as the web does. The session token is kept in the
+  and each signing certificate's SHA-1 (see "Google sign-in" below). Joining asks for the age and
+  the handle, as the web does. It asks for an invite only while the server says
+  `needsInvite` (`GET /v1/signup/age`, its `inviteOnly` flag). Otherwise joining
+  opens on the age, and an invite link's code goes along unseen, so the server can
+  record where someone came from. The session token is kept in the
   Android Keystore or the iOS Keychain. Members who joined before the age
   question answer it first, and newcomers get the welcome steps.
 - **Feeds:** Discover, Latest and Following, as on the web; profiles (posts,
@@ -81,10 +84,11 @@ What the apps do now, what comes next, and what the backend
 - **Sign in with Apple on iOS** (ADR 0026 in the web repository): Apple's own
   button and sheet give an ID token for the app, sent with its nonce to Kratos's
   native flow as Google's is on Android, under the same account policy (an
-  address that already has an account confirms an emailed code first; joining
-  takes an invite). Apple's one-time code then goes to `POST /v1/apple/token`, so
-  the server can revoke Apple's token when the account is erased, as Apple
-  requires. The web offers no Apple button; Settings there can disconnect it.
+  address that already has an account confirms an emailed code first; one
+  nobody has joined with is sent to Join HeyNaija). Apple's one-time code then
+  goes to `POST /v1/apple/token`, so the server can revoke Apple's token when
+  the account is erased, as Apple requires. The web offers no Apple button;
+  Settings there can disconnect it.
 - **Push notifications on iOS** (ADR 0026 in the web repository), through Apple's
   push service directly, with no Firebase. Offered and asked for as on Android.
   The server seals each message as for Android; Apple carries only "You have a
