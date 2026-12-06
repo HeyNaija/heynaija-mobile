@@ -133,14 +133,18 @@ For each version:
   keytool -genkeypair -v -keystore heynaija-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
   ```
 
-  Then give it to the Release workflow as secrets:
+  Then give it to the Release workflow as secrets of the `release` environment
+  (Settings → Environments), which only `main` may use:
 
   ```bash
-  base64 -i heynaija-upload.jks | gh secret set UPLOAD_KEYSTORE --repo HeyNaija/heynaija-mobile
+  base64 -i heynaija-upload.jks | gh secret set UPLOAD_KEYSTORE --env release --repo HeyNaija/heynaija-mobile
   ```
 
   and `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS` (`upload`) and
-  `UPLOAD_KEY_PASSWORD` the same way (`gh secret set NAME`, then paste).
+  `UPLOAD_KEY_PASSWORD` the same way (`gh secret set NAME --env release`, then
+  paste). Never set them as repository secrets: every branch's workflows can
+  read those. `GOOGLE_SERVICES_JSON` stays a repository secret, because pull
+  request checks need it.
 - **Google sign-in:** after the first upload, Play Console → Test and release →
   App integrity shows Play's signing certificate. Its SHA-1, and the upload key's
   (`keytool -list -v -keystore heynaija-upload.jks`), each need an Android OAuth
@@ -197,10 +201,11 @@ For each version:
 
 ## 6. An Android build
 
-1. Actions → **Release** → Run workflow (or push a `v*` tag). It builds the app
-   bundle signed with the upload key, with the run number as its version code and
+1. Actions → **Release** → Run workflow, from `main`. It builds the app bundle
+   signed with the upload key, with the run number as its version code and
    `MARKETING_VERSION` from `iosApp/Configuration/Config.xcconfig` as its version
-   name, and fails if a secret is missing.
+   name, and fails if a secret is missing. A run from any other branch is
+   refused, because the key belongs to the `release` environment.
 2. Download the `heynaija-android-<run>` artifact, and upload the `.aab` in Play
    Console → Test and release → Internal testing (then closed, then production).
 

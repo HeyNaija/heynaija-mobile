@@ -1,13 +1,16 @@
 name: Release
 
 # The Android app bundle for Google Play, signed with the upload key
-# (docs/release.md). By hand (Actions → Release → Run workflow), or on a v* tag.
+# (docs/release.md). By hand only: Actions → Release → Run workflow, from main.
 # The bundle is this run's artifact, to upload in Play Console. iOS builds are
 # archived and uploaded from Xcode (docs/release.md).
+#
+# The upload key and its passwords are secrets of the `release` environment,
+# which only main may use. A run from any other branch is refused before it
+# starts, so a workflow changed on a branch cannot read the key. There is no tag
+# trigger: a tag can name any commit, and would get around that rule.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read
@@ -15,6 +18,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
