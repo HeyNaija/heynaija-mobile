@@ -91,6 +91,8 @@ import ng.heynaija.app.games.dayAndTime
 import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.grouped
 import ng.heynaija.app.games.notAvailable
+import ng.heynaija.app.media.MediaOrigin
+import ng.heynaija.app.media.mediaOrigin
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
@@ -865,15 +867,17 @@ private fun QuestionPicture(picture: TriviaPicture) {
     val image = PostImage(picture.src, picture.alt, w.coerceAtLeast(1), h.coerceAtLeast(1), picture.animated)
     // A GIF moves, as on the web.
     val playback = rememberGifPlayback(image)
+    // Shown whole in its box: full screen grows from it and shrinks back into it.
+    val origin = remember(picture.src) { MediaOrigin(crop = false) }
     Box(
         Modifier
             .fillMaxWidth()
             .height(tall)
             .clip(Radii.control)
             .background(colors.panel)
-            .clickable(onClickLabel = "See the picture full screen") { app.navigator.push(Route.Images(listOf(image), 0)) },
+            .clickable(onClickLabel = "See the picture full screen") { app.navigator.push(Route.Images(listOf(image), 0, listOf(origin))) },
     ) {
-        UploadedImage(image, "640", playback, ContentScale.Fit, Modifier.matchParentSize())
+        UploadedImage(image, "640", playback, ContentScale.Fit, Modifier.matchParentSize().mediaOrigin(origin), onShown = { origin.painter = it })
         if (playback != null) GifToggle(playback.playing, playback.toggle, Modifier.align(Alignment.BottomEnd))
     }
 }

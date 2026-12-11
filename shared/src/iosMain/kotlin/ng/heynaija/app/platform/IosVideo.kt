@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ import platform.AVFoundation.seekToTime
 import platform.AVFoundation.setMuted
 import platform.AVFoundation.timeControlStatus
 import platform.AVKit.AVPlayerViewController
+import platform.UIKit.UIColor
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMake
 import platform.Foundation.NSNotificationCenter
@@ -138,18 +141,29 @@ actual fun rememberVideoHandle(url: String, startMs: Long): VideoHandle {
 }
 
 @Composable
-actual fun VideoSurface(handle: VideoHandle, modifier: Modifier) {
+actual fun VideoSurface(handle: VideoHandle, modifier: Modifier, onShown: (() -> Unit)?) {
     val player = (handle as AvHandle).player
+    val waiting = onShown != null
+    val controller = remember(player) {
+        AVPlayerViewController().apply {
+            this.player = player
+            showsPlaybackControls = false
+            videoGravity = AVLayerVideoGravityResizeAspect
+            // Touches belong to HeyNaija's controls drawn over it.
+            view.userInteractionEnabled = false
+            // The player moves here from another view: that one shows through until this one has a picture.
+            if (waiting) view.backgroundColor = UIColor.clearColor
+        }
+    }
+    val shown by rememberUpdatedState(onShown)
+    LaunchedEffect(controller) {
+        if (!waiting) return@LaunchedEffect
+        while (!controller.readyForDisplay) delay(16)
+        controller.view.backgroundColor = UIColor.blackColor
+        shown?.invoke()
+    }
     UIKitViewController(
-        factory = {
-            AVPlayerViewController().apply {
-                this.player = player
-                showsPlaybackControls = false
-                videoGravity = AVLayerVideoGravityResizeAspect
-                // Touches belong to HeyNaija's controls drawn over it.
-                view.userInteractionEnabled = false
-            }
-        },
+        factory = { controller },
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
     )

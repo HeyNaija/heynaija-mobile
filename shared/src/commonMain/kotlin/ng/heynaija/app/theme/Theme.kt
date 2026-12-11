@@ -28,6 +28,8 @@ object Radii {
     val chip = RoundedCornerShape(6.dp)
     val control = RoundedCornerShape(8.dp)
     val card = RoundedCornerShape(12.dp)
+    /** A sheet's top corners, as the web's `.gist-sheet`. */
+    val sheet = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 }
 
 /** Below this width a phone is small (an iPhone SE, a compact Android), and text steps down. */

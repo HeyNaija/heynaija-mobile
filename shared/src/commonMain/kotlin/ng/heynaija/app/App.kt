@@ -1,5 +1,16 @@
 package ng.heynaija.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import ng.heynaija.app.nav.Layer
+import ng.heynaija.app.nav.Navigator
+import ng.heynaija.app.ui.LayerSheet
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -168,28 +179,54 @@ private fun Root(app: AppState) {
         app.gists.setForeground(true)
         onPauseOrDispose { app.gists.setForeground(false) }
     }
-    Box(Modifier.fillMaxSize().background(HeyNaija.colors.bg)) {
-        val me = (account as? Account.SignedIn)?.me
-        when {
-            account is Account.Unknown -> Loading()
-            // Nothing else until a member who joined before the age question answers it (ADR 0020).
-            me != null && me.birthDateNeeded -> BirthDateScreen()
-            me != null && !me.onboarded -> WelcomeScreen()
-            else -> Shell(app)
+    val me = (account as? Account.SignedIn)?.me
+    val stage = when {
+        account is Account.Unknown -> Stage.Loading
+        // Nothing else until a member who joined before the age question answers it (ADR 0020).
+        me != null && me.birthDateNeeded -> Stage.BirthDate
+        me != null && !me.onboarded -> Stage.Welcome
+        else -> Stage.App
+    }
+    // Joining fades from the sheet to the welcome steps, and they fade into the app. The
+    // app shows at once when it starts.
+    AnimatedContent(
+        stage,
+        Modifier.fillMaxSize().background(HeyNaija.colors.bg),
+        transitionSpec = {
+            if (initialState == Stage.Loading) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn(tween(250)) togetherWith fadeOut(tween(250))
+            }
+        },
+        label = "stage",
+    ) { shown ->
+        Box(Modifier.fillMaxSize()) {
+            when (shown) {
+                Stage.Loading -> Loading()
+                Stage.BirthDate -> BirthDateScreen()
+                Stage.Welcome -> WelcomeScreen()
+                Stage.App -> Shell(app)
+            }
         }
     }
 }
+
+/** What the whole window shows: the app, or a step every member takes first. */
+private enum class Stage { Loading, BirthDate, Welcome, App }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Shell(app: AppState) {
     val navigator = app.navigator
-    val top = navigator.top
+    // The screen under any layers: pictures, videos and the sign-in sheet open over it.
+    val page = navigator.page
     val snackbar = remember { SnackbarHostState() }
     val account by app.account.collectAsStateWithLifecycle()
     val inGist by app.gists.current.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { app.messages.collect { snackbar.showSnackbar(it) } }
-    BackHandler(enabled = navigator.canPop) { navigator.pop() }
+    // A layer goes back by itself, following the gesture (Layers).
+    BackHandler(enabled = navigator.canPop && navigator.layers.isEmpty()) { navigator.pop() }
     app.replying?.let { ReplySheet(app, it) }
     // A tapped notification, whether it started the app or found it open.
     val opened by PushEvents.opened.collectAsStateWithLifecycle()
@@ -219,43 +256,126 @@ private fun Shell(app: AppState) {
         }
     }
 
-    Scaffold(
-        containerColor = HeyNaija.colors.bg,
-        // Each screen keeps clear of the system bars itself; full-screen ones go edge to edge.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbar) },
-        // No count while the list is on screen, which marks them read, as on the web.
-        bottomBar = {
-            if (!top.route.fullScreen) Column {
-                // The Gist the member is in, on every screen but its own. It stands clear of the curve the
-                // selected tab raises above the tab bar.
-                inGist?.takeIf { top.route != Route.Gist(it.id) }?.let { room ->
-                    GistBar(room, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = TabRise + 6.dp))
-                }
-                TabBar(app, if (top.route == Route.Notifications) 0 else (account as? Account.SignedIn)?.me?.unreadNotifications ?: 0)
-            }
-        },
-    ) { padding ->
-        val holder = rememberSaveableStateHolder()
-        AnimatedContent(
-            targetState = top,
-            modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
-            transitionSpec = {
-                // Deeper slides in from the right, back slides out to it, and switching tabs fades.
-                when (navigator.motion) {
-                    Motion.Tab -> fadeIn(tween(150)) togetherWith fadeOut(tween(150))
-                    Motion.Push -> (slideInHorizontally(tween(260)) { it } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(260)) { -it / 4 } + fadeOut(tween(200)))
-                    Motion.Pop -> (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)))
+    val holder = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = HeyNaija.colors.bg,
+            // Each screen keeps clear of the system bars itself; full-screen ones go edge to edge.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbar) },
+            // No count while the list is on screen, which marks them read, as on the web.
+            bottomBar = {
+                if (!page.route.fullScreen) Column {
+                    // The Gist the member is in, on every screen but its own. It stands clear of the curve the
+                    // selected tab raises above the tab bar.
+                    inGist?.takeIf { page.route != Route.Gist(it.id) }?.let { room ->
+                        GistBar(room, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = TabRise + 6.dp))
+                    }
+                    TabBar(app, if (page.route == Route.Notifications) 0 else (account as? Account.SignedIn)?.me?.unreadNotifications ?: 0)
                 }
             },
-            contentKey = { it.id },
-        ) { entry ->
-            holder.SaveableStateProvider(entry.id) {
-                CompositionLocalProvider(LocalViewModelStoreOwner provides entry) { Screen(entry) }
+        ) { padding ->
+            AnimatedContent(
+                targetState = page,
+                modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
+                transitionSpec = {
+                    // Deeper slides in from the right, back slides out to it, and switching tabs fades.
+                    when (navigator.motion) {
+                        Motion.Tab -> fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                        Motion.Push -> (slideInHorizontally(tween(260)) { it } + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(260)) { -it / 4 } + fadeOut(tween(200)))
+                        Motion.Pop -> (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)))
+                    }
+                },
+                contentKey = { it.id },
+            ) { entry ->
+                holder.SaveableStateProvider(entry.id) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) { Screen(entry) }
+                }
             }
         }
+        Layers(navigator, holder)
+    }
+}
+
+/** Which layer an entry is drawn in: the sign-in and join forms share one sheet; the rest have their own. */
+private fun layerKey(entry: Entry): Any = if (entry.route.signingIn) "sign-in sheet" else entry.id
+
+/**
+ * The layers over the page ([Navigator.layers]), over the tab bar too. Each comes
+ * in from where it was opened; one that has closed is still drawn while it goes
+ * back there, and lets go when it is gone. Layers open when the app's screens are
+ * made again (Android, when the phone turns) show at once.
+ */
+@Composable
+private fun Layers(navigator: Navigator, holder: SaveableStateHolder) {
+    val live = navigator.layers.associateBy(::layerKey)
+    // Drawn lowest first: the open ones, and those still on their way out.
+    val order = remember { mutableListOf<Any>() }
+    val entries = remember { mutableMapOf<Any, Entry>() }
+    val already = remember { live.keys.toMutableSet() }
+    var gone by remember { mutableIntStateOf(0) }
+    gone // Read, so a layer that has gone is no longer drawn.
+    for ((key, entry) in live) {
+        entries[key] = entry
+        if (key !in order) order.add(key)
+    }
+    for (key in order.toList()) {
+        val entry = entries[key] ?: continue
+        val visible = key in live
+        key(key) {
+            val layer = Layer(visible, instant = key in already) {
+                order.remove(key)
+                entries.remove(key)
+                already.remove(key)
+                gone++
+            }
+            // One that is leaving takes no touches: it has closed already.
+            Box(Modifier.fillMaxSize().then(if (visible) Modifier else Modifier.pointerInput(Unit) { swallowTouches() })) {
+                LayerScreen(entry, layer, holder)
+            }
+        }
+    }
+}
+
+/** Takes every touch before anything under it sees one. */
+private suspend fun PointerInputScope.swallowTouches() {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+@Composable
+private fun LayerScreen(entry: Entry, layer: Layer, holder: SaveableStateHolder) {
+    val app = LocalApp.current
+    when (val route = entry.route) {
+        is Route.Images -> Kept(entry, holder) { ImageViewer(route.images, route.start, route.origins, layer) }
+        is Route.Video -> Kept(entry, holder) { VideoScreen(route.url, route.startMs, route.origin, route.lend, layer) }
+        // Sign in and Join HeyNaija change places inside the sheet, which stays.
+        else -> LayerSheet(layer, onClose = { app.navigator.pop() }) {
+            AnimatedContent(
+                entry,
+                transitionSpec = { fadeIn(tween(ng.heynaija.app.theme.Motion.STEP_MS, delayMillis = 60)) togetherWith fadeOut(tween(90)) },
+                contentKey = { it.id },
+                label = "sign-in sheet",
+            ) { shown ->
+                Kept(shown, holder) {
+                    when (val form = shown.route) {
+                        is Route.SignUp -> SignUpScreen(form.invite)
+                        else -> SignInScreen()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A screen with what it keeps (its saved state, its view models) under its entry. */
+@Composable
+private fun Kept(entry: Entry, holder: SaveableStateHolder, content: @Composable () -> Unit) {
+    holder.SaveableStateProvider(entry.id) {
+        CompositionLocalProvider(LocalViewModelStoreOwner provides entry, content = content)
     }
 }
 
@@ -290,12 +410,10 @@ private fun Screen(entry: Entry) {
         is Route.Trivia -> TriviaScreen(route.tab)
         is Route.TriviaRound -> TriviaRoundScreen(route.id)
         is Route.Compose -> ComposeScreen(route)
-        is Route.Images -> ImageViewer(route.images, route.start)
-        is Route.Video -> VideoScreen(route.url, route.startMs)
         is Route.Report -> ReportScreen(route.target, route.what)
         Route.ReportConcern -> ReportConcernScreen()
-        Route.SignIn -> SignInScreen()
-        is Route.SignUp -> SignUpScreen(route.invite)
+        // Layers: drawn over the page by Layers, never as the page.
+        is Route.Images, is Route.Video, Route.SignIn, is Route.SignUp -> Unit
     }
 }
 

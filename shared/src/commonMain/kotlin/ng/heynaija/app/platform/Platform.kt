@@ -3,6 +3,7 @@ package ng.heynaija.app.platform
 import androidx.compose.runtime.Composable
 import coil3.ComponentRegistry
 import coil3.decode.Decoder
+import kotlin.coroutines.CoroutineContext
 
 /** Small strings kept between launches. */
 interface KeyValueStore {
@@ -90,6 +91,14 @@ expect val supportsAnimatedWebp: Boolean
 @Composable
 expect fun rememberReducedMotion(): Boolean
 
+/**
+ * Where a fade that stands in for movement runs ([rememberReducedMotion]). iOS asks
+ * for fades in place of movement, but Compose there ends every animation at once
+ * while Reduce Motion is on, so on iOS the fade keeps its own time. Android's
+ * "Remove animations" means none at all, so there it keeps the phone's speed (none).
+ */
+expect val reducedMotionFade: CoroutineContext
+
 /** What a clip is doing, as the platform's player says, in milliseconds. */
 data class VideoState(
     /** Not paused: playing, or waiting for more to arrive to play. */
@@ -122,9 +131,14 @@ interface VideoHandle {
 @Composable
 expect fun rememberVideoHandle(url: String, startMs: Long): VideoHandle
 
-/** The picture alone, letterboxed in black inside [modifier]. */
+/**
+ * The picture alone, letterboxed in black inside [modifier]. [onShown]: told when a
+ * first picture is drawn here, as a player moves from one surface to another
+ * (Android draws a player on one surface at a time). Until then, a surface with
+ * [onShown] lets what is under it show, rather than black.
+ */
 @Composable
-expect fun VideoSurface(handle: VideoHandle, modifier: androidx.compose.ui.Modifier)
+expect fun VideoSurface(handle: VideoHandle, modifier: androidx.compose.ui.Modifier, onShown: (() -> Unit)? = null)
 
 /**
  * A video chosen to post. It stays on the device and is read a part at a time

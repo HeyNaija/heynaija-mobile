@@ -396,10 +396,18 @@ fun GifToggle(playing: Boolean, onToggle: () -> Unit, modifier: Modifier = Modif
  * A picture a member uploaded, at [size]. A GIF that is not playing shows its still file,
  * or stops on its own first frame if it has already moved: that is here, so it stops at
  * once on a slow connection too, and full screen it is as sharp. Pausing or playing does
- * not blank it: the one on show stays until the other has loaded.
+ * not blank it: the one on show stays until the other has loaded. [onShown] is given
+ * each picture as it shows.
  */
 @Composable
-fun UploadedImage(image: PostImage, size: String, playback: GifPlayback?, contentScale: ContentScale, modifier: Modifier = Modifier) {
+fun UploadedImage(
+    image: PostImage,
+    size: String,
+    playback: GifPlayback?,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+    onShown: ((Painter) -> Unit)? = null,
+) {
     val context = LocalPlatformContext.current
     val url = mediaUrl(image.src, size)
     val moves = image.animated && playback?.playing == true
@@ -423,6 +431,7 @@ fun UploadedImage(image: PostImage, size: String, playback: GifPlayback?, conten
                 shown = it.painter
                 if (moves) moved = true
             }
+            onShown?.invoke(it.painter)
         },
         // Then the still file is asked for, if it was not that.
         onError = { moved = false },

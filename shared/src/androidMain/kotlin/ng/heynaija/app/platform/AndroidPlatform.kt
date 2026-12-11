@@ -20,6 +20,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 fun androidPlatform(
     context: Context,
@@ -63,6 +65,9 @@ actual fun rememberReducedMotion(): Boolean {
         }.getOrDefault(false)
     }
 }
+
+/** "Remove animations" is none at all: the fade keeps the phone's speed, so it is instant. */
+actual val reducedMotionFade: CoroutineContext = EmptyCoroutineContext
 
 /** The session token and the push key, encrypted by the Keystore; for push, which runs without the app. */
 fun androidSecureStore(context: Context): KeyValueStore =

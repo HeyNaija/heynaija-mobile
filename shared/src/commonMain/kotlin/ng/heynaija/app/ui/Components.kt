@@ -55,7 +55,7 @@ import ng.heynaija.app.theme.Radii
 
 /**
  * A screen's bar: back (when there is somewhere to go back to), a title, and
- * actions on the right, over a hairline.
+ * actions on the right, over a hairline. On a sheet it takes the sheet's colour.
  */
 @Composable
 fun TopBar(
@@ -66,7 +66,7 @@ fun TopBar(
     content: (@Composable () -> Unit)? = null,
 ) {
     val colors = HeyNaija.colors
-    Column(Modifier.background(colors.bg).statusBarsPadding()) {
+    Column(Modifier.background(if (LocalOnSheet.current) colors.surface else colors.bg).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
