@@ -56,6 +56,7 @@ import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
 
 /** What the board shows: which board, which season ("all" for all time), and whose. */
@@ -106,6 +107,14 @@ class LeaderboardViewModel(private val app: AppState, board: String) : ViewModel
     fun choose(choice: BoardChoice) {
         _state.update { it.copy(choice = choice) }
         load()
+    }
+
+    /** A pull: the board shown, again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        val choice = _state.value.choice
+        val board = app.api.gameBoard(choice.board, choice.period, choice.filter, choice.community?.slug)
+        // Another choice made meanwhile has its own board on the way.
+        _state.update { if (it.choice == choice) it.copy(board = board) else it }
     }
 
     fun load() {
@@ -198,7 +207,7 @@ fun LeaderboardPanel(board: String, fixed: Boolean) {
         when {
             shown == null && state.failed -> Problem("The leaderboard could not be loaded. Check your connection and try again.", viewModel::load)
             shown == null || state.loading && shown.board != choice.board -> Loading()
-            else -> Board(shown, choice)
+            else -> PullToRefresh(viewModel::reload) { Board(shown, choice) }
         }
     }
 }

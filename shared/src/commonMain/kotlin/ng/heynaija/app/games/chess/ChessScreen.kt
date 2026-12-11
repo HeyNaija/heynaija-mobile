@@ -79,6 +79,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
@@ -139,9 +140,7 @@ class ChessViewModel(private val app: AppState) : ViewModel() {
         _state.update { it.copy(failed = false) }
         viewModelScope.launch {
             try {
-                val overview = app.api.chess()
-                val live = runCatching { app.api.liveChessGames() }.getOrDefault(_state.value.live)
-                _state.update { it.copy(overview = overview, live = live) }
+                reload()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -153,6 +152,19 @@ class ChessViewModel(private val app: AppState) : ViewModel() {
                 }
             }
         }
+    }
+
+    /** A pull: the page again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        val overview = app.api.chess()
+        val live = try {
+            app.api.liveChessGames()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.value.live
+        }
+        _state.update { it.copy(overview = overview, live = live) }
     }
 
     /** Runs [work] with [key]'s buttons waiting, says what went wrong in the API's words, and loads the page again. */
@@ -267,7 +279,7 @@ fun ChessScreen(opponent: String?, startTab: String = "play") {
                     state.off -> Problem(GAMES_OFF, null)
                     overview == null && state.failed -> Problem("Chess could not be loaded. Check your connection and try again.", viewModel::load)
                     overview == null -> Loading()
-                    else -> ChessPage(overview, state, viewModel, opponent)
+                    else -> PullToRefresh(viewModel::reload) { ChessPage(overview, state, viewModel, opponent) }
                 }
             }
         }

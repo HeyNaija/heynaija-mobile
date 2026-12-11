@@ -62,6 +62,7 @@ import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.MenuRow
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
@@ -180,6 +181,11 @@ class CompetitionListViewModel(private val app: AppState) : ViewModel() {
             }
         }
     }
+
+    /** A pull: the list again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        _state.value = CompetitionListState(app.api.competitions())
+    }
 }
 
 /**
@@ -201,21 +207,23 @@ fun CompetitionsList(game: String?, none: String, modifier: Modifier = Modifier)
             fun mine(items: List<CompetitionCard>) = app.competitionsInApp(items).filter { game == null || it.game == game }
             val current = mine(list.current)
             val recent = mine(list.recent)
-            LazyColumn(modifier, contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-                if (current.isEmpty()) {
-                    item { Card { Empty(none) } }
-                } else {
-                    competitionSection("Live and coming up", current)
-                }
-                competitionSection("Recently finished", recent)
-                item {
-                    Card {
-                        Column {
-                            if (game != null) {
-                                MenuRow("All competitions", icon = Icons.Trophy) { app.navigator.push(Route.Competitions) }
-                                HorizontalDivider(color = HeyNaija.colors.line)
+            PullToRefresh(viewModel::reload, modifier) {
+                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                    if (current.isEmpty()) {
+                        item { Card { Empty(none) } }
+                    } else {
+                        competitionSection("Live and coming up", current)
+                    }
+                    competitionSection("Recently finished", recent)
+                    item {
+                        Card {
+                            Column {
+                                if (game != null) {
+                                    MenuRow("All competitions", icon = Icons.Trophy) { app.navigator.push(Route.Competitions) }
+                                    HorizontalDivider(color = HeyNaija.colors.line)
+                                }
+                                MenuRow("How games scoring works", icon = Icons.Info) { app.navigator.push(Route.GamesScoring) }
                             }
-                            MenuRow("How games scoring works", icon = Icons.Info) { app.navigator.push(Route.GamesScoring) }
                         }
                     }
                 }
@@ -256,6 +264,11 @@ class CompetitionViewModel(private val app: AppState, private val id: String) : 
                 else _state.update { it.copy(failed = true) }
             }
         }
+    }
+
+    /** A pull: the competition again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        _state.update { it.copy(competition = app.api.competition(id)) }
     }
 
     private fun act(failure: String, done: String, work: suspend () -> Unit) {
@@ -306,58 +319,60 @@ private fun CompetitionPage(c: Competition, busy: Boolean, viewModel: Competitio
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val shown = c.standings.any { it.you }
-    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-        item {
-            Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                Text(c.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.ink)
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusChip(statusText(c.status))
-                    Spacer(Modifier.width(8.dp))
-                    Text("${gameLabel(c.game, c.format)} · ${whenText(c.startsAt, c.endsAt)}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+    PullToRefresh(viewModel::reload) {
+        LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+            item {
+                Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    Text(c.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.ink)
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StatusChip(statusText(c.status))
+                        Spacer(Modifier.width(8.dp))
+                        Text("${gameLabel(c.game, c.format)} · ${whenText(c.startsAt, c.endsAt)}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    }
                 }
             }
-        }
-        item {
-            val tournament = c.chess
-            if (tournament != null) TournamentRules(c, tournament) else Rules(c, busy, viewModel)
-        }
-        item {
-            SectionTitle(if (c.status == "finished") "Final standings" else "Standings")
-        }
-        item {
-            Card {
-                Column {
-                    val counted = c.chess?.let { t -> "${c.entrants} from HeyNaija" + (t.players?.let { " · $it on Lichess" } ?: "") }
-                        ?: "${c.entrants} ${if (c.entrants == 1) "entrant" else "entrants"}"
-                    Text(counted, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    if (c.chess != null && c.status != "finished" && c.status != "cancelled") {
-                        Text("Read from Lichess every couple of minutes. Lichess decides the results.", Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                    c.resultPostId?.let { post ->
-                        Text(
-                            "The Arbiter’s result post",
-                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clickable { app.navigator.push(Route.Thread(post)) },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.accentStrong,
-                        )
-                    }
-                    if (c.standings.isEmpty()) {
-                        Empty(
-                            when {
-                                c.chess != null -> "No HeyNaija members have played yet. Members of the community who have connected Lichess show here once they play in it."
-                                c.you.canEnter -> "Nobody has entered yet. Be the first."
-                                else -> "Nobody has entered yet. Entrants will be listed here."
-                            },
-                        )
-                    } else {
-                        Spacer(Modifier.padding(top = 6.dp))
-                        c.standings.forEach { StandingRow(it, c.format) }
-                        val you = c.yourStanding
-                        if (you != null && !shown) {
-                            Text("…", Modifier.padding(horizontal = 16.dp), color = colors.muted)
-                            StandingRow(you, c.format)
+            item {
+                val tournament = c.chess
+                if (tournament != null) TournamentRules(c, tournament) else Rules(c, busy, viewModel)
+            }
+            item {
+                SectionTitle(if (c.status == "finished") "Final standings" else "Standings")
+            }
+            item {
+                Card {
+                    Column {
+                        val counted = c.chess?.let { t -> "${c.entrants} from HeyNaija" + (t.players?.let { " · $it on Lichess" } ?: "") }
+                            ?: "${c.entrants} ${if (c.entrants == 1) "entrant" else "entrants"}"
+                        Text(counted, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        if (c.chess != null && c.status != "finished" && c.status != "cancelled") {
+                            Text("Read from Lichess every couple of minutes. Lichess decides the results.", Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
                         }
-                        Spacer(Modifier.padding(bottom = 6.dp))
+                        c.resultPostId?.let { post ->
+                            Text(
+                                "The Arbiter’s result post",
+                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clickable { app.navigator.push(Route.Thread(post)) },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.accentStrong,
+                            )
+                        }
+                        if (c.standings.isEmpty()) {
+                            Empty(
+                                when {
+                                    c.chess != null -> "No HeyNaija members have played yet. Members of the community who have connected Lichess show here once they play in it."
+                                    c.you.canEnter -> "Nobody has entered yet. Be the first."
+                                    else -> "Nobody has entered yet. Entrants will be listed here."
+                                },
+                            )
+                        } else {
+                            Spacer(Modifier.padding(top = 6.dp))
+                            c.standings.forEach { StandingRow(it, c.format) }
+                            val you = c.yourStanding
+                            if (you != null && !shown) {
+                                Text("…", Modifier.padding(horizontal = 16.dp), color = colors.muted)
+                                StandingRow(you, c.format)
+                            }
+                            Spacer(Modifier.padding(bottom = 6.dp))
+                        }
                     }
                 }
             }

@@ -105,6 +105,17 @@ class ThreadViewModelTest {
     }
 
     @Test
+    fun aPullLoadsTheThreadAgainAndKeepsWhatIsOpen() = runTest {
+        val vm = thread()
+        vm.toggle(vm.state.value.replies.single())
+        vm.until { it.branches["a"]?.loaded == true }
+
+        vm.reload()
+
+        assertEquals(listOf("r-a", "r-b", "m-a", "r-z"), vm.keys())
+    }
+
+    @Test
     fun aReplyToThePostLoadsTheThreadAgainAndKeepsWhatIsOpen() = runTest {
         val vm = thread()
         vm.toggle(vm.state.value.replies.single())

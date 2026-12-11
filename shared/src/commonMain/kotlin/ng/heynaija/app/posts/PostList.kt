@@ -16,11 +16,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +34,7 @@ import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.PostCard
 import ng.heynaija.app.ui.PostCardSkeleton
-import ng.heynaija.app.ui.PullRefreshBar
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.rememberNow
 
@@ -50,8 +47,8 @@ val ListGutter = 10.dp
 /**
  * A list of posts with pull to refresh and the next page on the way before the
  * end. [header] scrolls with the list; [empty] shows when there are no posts.
+ * A pull also calls [onRefresh], for a screen whose header comes from elsewhere.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostList(
     viewModel: PostListViewModel,
@@ -59,6 +56,7 @@ fun PostList(
     list: LazyListState = rememberLazyListState(),
     empty: String = "Nothing here yet.",
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    onRefresh: () -> Unit = {},
     header: LazyListScope.() -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -81,16 +79,7 @@ fun PostList(
     val seen = remember { navigator.reselected }
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > seen) list.animateScrollToItem(0) }
 
-    val pullState = rememberPullToRefreshState()
-    PullToRefreshBox(
-        isRefreshing = state.refreshing,
-        onRefresh = viewModel::refresh,
-        state = pullState,
-        modifier = modifier.fillMaxSize(),
-        indicator = {
-            PullRefreshBar({ pullState.distanceFraction }, state.refreshing, Modifier.align(Alignment.TopCenter))
-        },
-    ) {
+    PullToRefresh(state.refreshing, { viewModel.refresh(); onRefresh() }, modifier) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),

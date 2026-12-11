@@ -73,6 +73,7 @@ import ng.heynaija.app.ui.GistReplyContext
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.PostCard
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.ThreadSkeleton
 import ng.heynaija.app.ui.TopBar
@@ -181,16 +182,7 @@ class ThreadViewModel(
         _state.update { it.copy(failed = false) }
         viewModelScope.launch {
             try {
-                val loaded = if (gist != null) {
-                    val post = api.gistReply(gist, id)
-                    val page = api.gistReplyBranch(gist, id)
-                    ThreadState(post = post, replies = page.replies, cursor = page.cursor, loaded = true, viewerIsHost = page.viewerIsHost)
-                } else {
-                    val page = api.thread(id)
-                    ThreadState(page.ancestors, page.post, page.replies, page.replyCursor, loaded = true, updates = page.updates)
-                }
-                // Loading again keeps the branches the reader opened.
-                _state.update { loaded.copy(branches = it.branches) }
+                fetch()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -200,6 +192,22 @@ class ThreadViewModel(
                 _state.update { it.copy(failed = true) }
             }
         }
+    }
+
+    /** A pull: the thread again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() = fetch()
+
+    private suspend fun fetch() {
+        val loaded = if (gist != null) {
+            val post = api.gistReply(gist, id)
+            val page = api.gistReplyBranch(gist, id)
+            ThreadState(post = post, replies = page.replies, cursor = page.cursor, loaded = true, viewerIsHost = page.viewerIsHost)
+        } else {
+            val page = api.thread(id)
+            ThreadState(page.ancestors, page.post, page.replies, page.replyCursor, loaded = true, updates = page.updates)
+        }
+        // Loading again keeps the branches the reader opened.
+        _state.update { loaded.copy(branches = it.branches) }
     }
 
     /** Every update of the story, oldest first, in place of the newest few. */
@@ -465,68 +473,70 @@ fun ThreadScreen(id: String, first: Post?, gist: String? = null) {
             state.missing -> Problem("This post is not available. It may have been deleted.", onRetry = null)
             post == null && state.failed -> Problem("This post could not be loaded. Check your connection and try again.", viewModel::load)
             post == null -> ThreadSkeleton()
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 48.dp),
-            ) {
-                items(state.ancestors, key = { "a-${it.id}" }) { ancestor ->
-                    Column {
-                        PostCard(ancestor, now, compact = true)
-                        Connector()
+            else -> PullToRefresh(viewModel::reload) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 48.dp),
+                ) {
+                    items(state.ancestors, key = { "a-${it.id}" }) { ancestor ->
+                        Column {
+                            PostCard(ancestor, now, compact = true)
+                            Connector()
+                        }
                     }
-                }
-                if (gist != null) item(key = "gist") { InGist(gist) }
-                val story = post.story
-                // An update on its own page: the story it belongs to, above it (web ADR 0024).
-                if (story != null && story.number > 0) item(key = "story-start") { UpdateOf(story) }
-                item(key = "post-${post.id}") { PostCard(post, now, focused = true, gist = inGist) }
-                // A story's first post: its updates under it, joined by the spine.
-                if (story != null && story.number == 0) {
-                    val author = app.me?.id == post.authorId
-                    val folded = story.updates - state.updates.size
-                    item(key = "story-bar") { StoryBar(post) }
-                    if (folded > 0) {
-                        item(key = "story-fold") {
-                            SpineItem(last = false) {
-                                SpineButton(if (folded == 1) "Update 1" else "Updates 1 to $folded", Icons.Chevron, accent = false, onClick = viewModel::unfoldUpdates)
+                    if (gist != null) item(key = "gist") { InGist(gist) }
+                    val story = post.story
+                    // An update on its own page: the story it belongs to, above it (web ADR 0024).
+                    if (story != null && story.number > 0) item(key = "story-start") { UpdateOf(story) }
+                    item(key = "post-${post.id}") { PostCard(post, now, focused = true, gist = inGist) }
+                    // A story's first post: its updates under it, joined by the spine.
+                    if (story != null && story.number == 0) {
+                        val author = app.me?.id == post.authorId
+                        val folded = story.updates - state.updates.size
+                        item(key = "story-bar") { StoryBar(post) }
+                        if (folded > 0) {
+                            item(key = "story-fold") {
+                                SpineItem(last = false) {
+                                    SpineButton(if (folded == 1) "Update 1" else "Updates 1 to $folded", Icons.Chevron, accent = false, onClick = viewModel::unfoldUpdates)
+                                }
+                            }
+                        }
+                        itemsIndexed(state.updates, key = { _, update -> "u-${update.id}" }) { index, update ->
+                            // The curve meets the card at its avatar. An update opens its replies under it, as
+                            // a reply does, one level in from the spine, which runs on past them.
+                            SpineItem(last = index == state.updates.lastIndex && !author, curveAt = REPLY_AXIS) {
+                                val branch = remember(update, state.branches) { replyRows(listOf(update), state.branches) }
+                                Column { for (row in branch) key(row.key) { ReplyRowView(row, now, gist, inGist, viewModel) } }
+                            }
+                        }
+                        if (author) {
+                            // The box the next update is written in, as Reply to is under a post; the curve meets its avatar.
+                            item(key = "story-add") {
+                                SpineItem(last = true, curveAt = 28.dp) { UpdatePrompt(post) }
                             }
                         }
                     }
-                    itemsIndexed(state.updates, key = { _, update -> "u-${update.id}" }) { index, update ->
-                        // The curve meets the card at its avatar. An update opens its replies under it, as
-                        // a reply does, one level in from the spine, which runs on past them.
-                        SpineItem(last = index == state.updates.lastIndex && !author, curveAt = REPLY_AXIS) {
-                            val branch = remember(update, state.branches) { replyRows(listOf(update), state.branches) }
-                            Column { for (row in branch) key(row.key) { ReplyRowView(row, now, gist, inGist, viewModel) } }
+                    if (app.me != null && post.viewerCanReply && !post.deleted && !post.unavailable) {
+                        item(key = "reply") { ReplyPrompt(post, gist) }
+                    }
+                    if (state.loaded && state.replies.isEmpty()) {
+                        item(key = "none") { Empty(if (post.viewerCanReply) "No replies yet." else "No replies.") }
+                    }
+                    items(rows, key = { it.key }, contentType = { it::class }) { row ->
+                        // The focus's own replies stand apart, a list's gap from each other.
+                        Box(Modifier.padding(top = if (row.depth == 1) ListGutter else 0.dp)) { ReplyRowView(row, now, gist, inGist, viewModel) }
+                    }
+                    if (!state.loaded && !state.failed) {
+                        item(key = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
                         }
                     }
-                    if (author) {
-                        // The box the next update is written in, as Reply to is under a post; the curve meets its avatar.
-                        item(key = "story-add") {
-                            SpineItem(last = true, curveAt = 28.dp) { UpdatePrompt(post) }
-                        }
-                    }
-                }
-                if (app.me != null && post.viewerCanReply && !post.deleted && !post.unavailable) {
-                    item(key = "reply") { ReplyPrompt(post, gist) }
-                }
-                if (state.loaded && state.replies.isEmpty()) {
-                    item(key = "none") { Empty(if (post.viewerCanReply) "No replies yet." else "No replies.") }
-                }
-                items(rows, key = { it.key }, contentType = { it::class }) { row ->
-                    // The focus's own replies stand apart, a list's gap from each other.
-                    Box(Modifier.padding(top = if (row.depth == 1) ListGutter else 0.dp)) { ReplyRowView(row, now, gist, inGist, viewModel) }
-                }
-                if (!state.loaded && !state.failed) {
-                    item(key = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-                    }
-                }
-                if (state.cursor != null) {
-                    item(key = "more") {
-                        Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                            if (state.loadingMore) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                            else SecondaryButton("More replies", viewModel::loadMore)
+                    if (state.cursor != null) {
+                        item(key = "more") {
+                            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                if (state.loadingMore) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                else SecondaryButton("More replies", viewModel::loadMore)
+                            }
                         }
                     }
                 }

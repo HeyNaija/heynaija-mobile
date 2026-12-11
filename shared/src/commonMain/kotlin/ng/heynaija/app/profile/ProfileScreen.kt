@@ -136,6 +136,20 @@ class ProfileViewModel internal constructor(
         }
     }
 
+    /** With a pull on the posts: the header's counts and words again. A failure keeps what is shown. */
+    fun refresh() {
+        viewModelScope.launch {
+            try {
+                val profile = api.profile(handle)
+                _state.update { it.copy(profile = profile) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The posts' own pull says when the connection is down.
+            }
+        }
+    }
+
     private fun change(update: (Profile) -> Profile, failure: String, call: suspend () -> Unit) {
         val before = _state.value.profile ?: return
         _state.update { it.copy(profile = update(before)) }
@@ -286,6 +300,7 @@ fun ProfileScreen(handle: String, root: Boolean = false) {
                         Filter.Replies -> "No replies yet."
                         Filter.Media -> "No pictures or videos yet."
                     },
+                    onRefresh = viewModel::refresh,
                 ) {
                     item(key = "header") { Header(profile, viewModel) }
                     item(key = "filters") { Filters(filter) { filter = it } }

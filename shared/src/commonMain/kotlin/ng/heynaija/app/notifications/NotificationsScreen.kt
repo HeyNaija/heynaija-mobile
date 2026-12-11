@@ -25,8 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +74,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.NotificationRowSkeleton
 import ng.heynaija.app.ui.NotificationsSkeletonList
 import ng.heynaija.app.ui.Problem
-import ng.heynaija.app.ui.PullRefreshBar
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.founderInlineContent
 import ng.heynaija.app.ui.rememberNow
@@ -304,16 +302,7 @@ fun NotificationsScreen() {
             !state.loaded && state.failed -> Problem("Notifications could not be loaded. Check your connection and try again.", { viewModel.refresh() })
             !state.loaded -> NotificationsSkeletonList()
             else -> {
-                val pullState = rememberPullToRefreshState()
-                PullToRefreshBox(
-                    isRefreshing = state.refreshing,
-                    onRefresh = { viewModel.refresh(pulled = true) },
-                    state = pullState,
-                    modifier = Modifier.fillMaxSize(),
-                    indicator = {
-                        PullRefreshBar({ pullState.distanceFraction }, state.refreshing, Modifier.align(Alignment.TopCenter))
-                    },
-                ) {
+                PullToRefresh(state.refreshing, { viewModel.refresh(pulled = true) }) {
                     LazyColumn(
                         state = list,
                         modifier = Modifier.fillMaxSize(),

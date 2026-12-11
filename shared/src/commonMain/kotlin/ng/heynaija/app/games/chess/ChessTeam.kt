@@ -16,7 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -37,6 +41,7 @@ import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.plural
 
@@ -56,8 +61,9 @@ fun ChessTeamScreen(slug: String) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val uri = LocalUriHandler.current
-    val load by produceState<TeamLoad>(TeamLoad.Loading, slug) {
-        value = try {
+    var load by remember(slug) { mutableStateOf<TeamLoad>(TeamLoad.Loading) }
+    LaunchedEffect(slug) {
+        load = try {
             TeamLoad.Loaded(app.api.chessTeam(slug))
         } catch (e: CancellationException) {
             throw e
@@ -74,47 +80,50 @@ fun ChessTeamScreen(slug: String) {
             TeamLoad.Failed -> Problem("This page could not be loaded. Check your connection and try again.", null)
             is TeamLoad.Loaded -> {
                 val view = l.team
-                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-                    item {
-                        Card {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("Lichess team", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                                val team = view.team
-                                if (team == null) {
-                                    Text("No Lichess team is linked to this community yet.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-                                } else {
-                                    Row(
-                                        Modifier.padding(top = 6.dp).clickable { runCatching { uri.openUri(team.url) } },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(team.name, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                                            Text(plural(team.nbMembers, "member") + " on Lichess", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                // A pull reads the team and its tournaments again.
+                PullToRefresh({ load = TeamLoad.Loaded(app.api.chessTeam(slug)) }) {
+                    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                        item {
+                            Card {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("Lichess team", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                                    val team = view.team
+                                    if (team == null) {
+                                        Text("No Lichess team is linked to this community yet.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                                    } else {
+                                        Row(
+                                            Modifier.padding(top = 6.dp).clickable { runCatching { uri.openUri(team.url) } },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(team.name, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                                                Text(plural(team.nbMembers, "member") + " on Lichess", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                                            }
+                                            Icon(Icons.ExternalLink, "On Lichess", Modifier.size(18.dp), tint = colors.accentStrong)
                                         }
-                                        Icon(Icons.ExternalLink, "On Lichess", Modifier.size(18.dp), tint = colors.accentStrong)
+                                        Text(
+                                            "Tournaments are for members of the team, and are played on lichess.org. Members of ${view.community.name} who have connected Lichess show in the standings.",
+                                            Modifier.padding(top = 10.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.muted,
+                                        )
                                     }
-                                    Text(
-                                        "Tournaments are for members of the team, and are played on lichess.org. Members of ${view.community.name} who have connected Lichess show in the standings.",
-                                        Modifier.padding(top = 10.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.muted,
-                                    )
-                                }
-                                if (view.you.communityModerator || view.you.siteModerator) {
-                                    Text(
-                                        "Moderators link the team and make tournaments on the HeyNaija website.",
-                                        Modifier.padding(top = 10.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.muted,
-                                    )
+                                    if (view.you.communityModerator || view.you.siteModerator) {
+                                        Text(
+                                            "Moderators link the team and make tournaments on the HeyNaija website.",
+                                            Modifier.padding(top = 10.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.muted,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    competitionSection("Coming up and live", view.tournaments.current)
-                    competitionSection("Recent tournaments", view.tournaments.recent)
-                    if (view.tournaments.current.isEmpty() && view.tournaments.recent.isEmpty()) {
-                        item { Card { Empty("No tournaments yet.") } }
+                        competitionSection("Coming up and live", view.tournaments.current)
+                        competitionSection("Recent tournaments", view.tournaments.recent)
+                        if (view.tournaments.current.isEmpty() && view.tournaments.recent.isEmpty()) {
+                            item { Card { Empty("No tournaments yet.") } }
+                        }
                     }
                 }
             }

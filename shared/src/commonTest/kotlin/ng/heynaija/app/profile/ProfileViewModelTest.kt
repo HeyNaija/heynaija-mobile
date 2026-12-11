@@ -34,6 +34,8 @@ class ProfileViewModelTest {
     private var bell: Boolean? = false
     /** After a follow, whether the server offers the bell: not on the profile of a minor who does not follow back. */
     private var offeredOnFollow = true
+    private var followers = 10
+    private var down = false
     private var bellAnswer = HttpStatusCode.NoContent
 
     private var vm: ProfileViewModel? = null
@@ -43,7 +45,7 @@ class ProfileViewModelTest {
 
     private fun profileJson() = """
         { "id": "m-ada", "handle": "ada", "displayName": "Ada", "bio": "", "avatar": null,
-          "joinedAt": "2026-11-01T09:00:00.000Z", "postCount": 3, "followerCount": 10, "followingCount": 2,
+          "joinedAt": "2026-11-01T09:00:00.000Z", "postCount": 3, "followerCount": $followers, "followingCount": 2,
           "isSelf": false, "viewerFollows": $follows, "viewerBlocks": false, "viewerMutes": false,
           "identityBadge": false, "founderBadge": false, "viewerBell": $bell }
     """.trimIndent()
@@ -51,7 +53,7 @@ class ProfileViewModelTest {
     private val server = FakeServer(token = "t", dispatcher = dispatcher) { request ->
         val put = request.method == HttpMethod.Put
         when (request.url.encodedPath.removePrefix("/api/v1/members/ada")) {
-            "" -> HttpStatusCode.OK to profileJson()
+            "" -> if (down) HttpStatusCode.ServiceUnavailable to "{}" else HttpStatusCode.OK to profileJson()
             "/bell" -> {
                 shownWhenAsked = vm?.state?.value?.profile?.viewerBell
                 if (bellAnswer == HttpStatusCode.NoContent) bell = put
@@ -71,6 +73,27 @@ class ProfileViewModelTest {
     private fun ProfileViewModel.bell() = state.value.profile?.viewerBell
 
     private fun lastBellRequest() = server.requests.last { it.url.encodedPath == "/api/v1/members/ada/bell" }
+
+    @Test
+    fun aPullReadsTheProfileAgain() = runTest {
+        val vm = profile()
+        followers = 11
+
+        vm.refresh()
+
+        assertEquals(11, vm.state.value.profile?.followerCount)
+    }
+
+    @Test
+    fun aPullThatFailsKeepsTheProfileShown() = runTest {
+        val vm = profile()
+        down = true
+
+        vm.refresh()
+
+        assertEquals(10, vm.state.value.profile?.followerCount)
+        assertFalse(vm.state.value.failed)
+    }
 
     @Test
     fun turningTheBellOnShowsAtOnceAndSaysSo() = runTest {
