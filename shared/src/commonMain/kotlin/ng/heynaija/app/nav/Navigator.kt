@@ -13,6 +13,8 @@ import ng.heynaija.app.api.FollowList
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.api.PostImage
+import ng.heynaija.app.media.MediaOrigin
+import ng.heynaija.app.media.VideoLend
 
 /** A screen, with what it needs to open. */
 sealed interface Route {
@@ -82,8 +84,13 @@ sealed interface Route {
         val story: StoryDraft? = null,
         val draft: ComposeDraft? = null,
     ) : Route
-    data class Images(val images: List<PostImage>, val start: Int) : Route
-    data class Video(val url: String, val startMs: Long = 0) : Route
+    /** [origins]: where each picture sits in the post it was opened from, to grow from and shrink back into. */
+    data class Images(val images: List<PostImage>, val start: Int, val origins: List<MediaOrigin>? = null) : Route
+    /**
+     * A post's clip, full screen. [origin]: where it sits in the post, to grow from and
+     * shrink back into. [lend]: the post's own player, which plays on here.
+     */
+    data class Video(val url: String, val startMs: Long = 0, val origin: MediaOrigin? = null, val lend: VideoLend? = null) : Route
     /** [target] is `"postId" to id` or `"handle" to handle`. */
     data class Report(val target: Pair<String, String>, val what: String) : Route
     /** Report a safety concern, from Settings: about no one post or account. */
@@ -91,6 +98,17 @@ sealed interface Route {
     data object SignIn : Route
     /** Joining; [invite] is the code from an invite link (`/join?code=…`), filled in. */
     data class SignUp(val invite: String = "") : Route
+
+    /** The sign-in or join form, which share one sheet. */
+    val signingIn: Boolean
+        get() = this == SignIn || this is SignUp
+
+    /**
+     * Drawn over the screen that opened it, which stays where it was, tab bar and all
+     * (App.kt): a picture or video grows from its post, and signing in rises as a sheet.
+     */
+    val layer: Boolean
+        get() = this is Images || this is Video || signingIn
 
     val fullScreen: Boolean
         get() = this is Compose || this is Images || this is Video || this is Report || this is ReportConcern || this is SignIn || this is SignUp
@@ -143,6 +161,15 @@ class Navigator {
     val stack: List<Entry> get() = stacks.getValue(tab)
     val top: Entry get() = stack.last()
 
+    /** The screen under any layers ([Route.layer]): what slides when screens change. */
+    val page: Entry get() = stack.last { !it.route.layer }
+
+    /**
+     * The layers over [page], lowest first. A screen opened from a layer (Settings, from
+     * the sign-in sheet) covers it, and it shows again when that screen closes.
+     */
+    val layers: List<Entry> get() = stack.takeLastWhile { it.route.layer }
+
     /** How the last change moved, so the screen change can slide or fade to match. */
     var motion by mutableStateOf(Motion.Tab)
         private set
@@ -153,7 +180,7 @@ class Navigator {
 
     val canPop: Boolean get() = stack.size > 1 || tab != Tab.Home
 
-    private val signingIn: Boolean get() = top.route == Route.SignIn || top.route is Route.SignUp
+    private val signingIn: Boolean get() = top.route.signingIn
 
     /** With the sign-in or sign-up form on top, the screen it was opened from. */
     val beforeSignIn: Route?

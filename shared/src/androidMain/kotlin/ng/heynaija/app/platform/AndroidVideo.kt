@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -89,14 +91,27 @@ actual fun rememberVideoHandle(url: String, startMs: Long): VideoHandle {
 }
 
 @Composable
-actual fun VideoSurface(handle: VideoHandle, modifier: Modifier) {
+actual fun VideoSurface(handle: VideoHandle, modifier: Modifier, onShown: (() -> Unit)?) {
     val player = (handle as ExoHandle).player
+    val shown by rememberUpdatedState(onShown)
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                shown?.invoke()
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    // The player moves here from another surface, which keeps its last picture: that shows
+    // through until this one draws its first, instead of a black shutter.
+    val waiting = onShown != null
     AndroidView(
         factory = {
             PlayerView(it).apply {
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(Color.BLACK)
+                setShutterBackgroundColor(if (waiting) Color.TRANSPARENT else Color.BLACK)
                 this.player = player
             }
         },

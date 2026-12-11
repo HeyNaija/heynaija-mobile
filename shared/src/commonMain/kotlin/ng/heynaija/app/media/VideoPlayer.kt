@@ -30,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
+import ng.heynaija.app.platform.VideoHandle
 import ng.heynaija.app.platform.VideoState
 import ng.heynaija.app.platform.VideoSurface
 import ng.heynaija.app.platform.rememberVideoHandle
@@ -85,18 +88,17 @@ private fun clock(ms: Long): String {
 }
 
 /**
- * HeyNaija's own controls over the platform's player, as the web draws them
- * (apps/web/app/ui/video-player.tsx): a big play and pause in the middle, and a
- * bar at the foot with play and pause, the time, a seek bar that shows what has
- * loaded (played in the accent), mute and full screen. On a phone-sized player
- * the seek bar has a row of its own above the buttons. While it plays they fade
- * after a moment; a tap brings them back, or hides them again.
+ * A clip in the platform's player, with HeyNaija's controls over it ([VideoView]).
  *
  * It plays from [startMs] as soon as it is shown, pauses when the app goes to
- * the background, and lets go of the player when it leaves the screen. [onEnded]
- * is told when the clip has played to its end. [onFullScreen] adds the full
- * screen button and is told where the clip had got to; [fullScreen] is a player
- * that already is, whose button comes back out.
+ * the background, and lets go of the player when it leaves the screen, telling
+ * [onLeave] where it got to. [onEnded] is told when the clip has played to its
+ * end. [onFullScreen] adds the full screen button and is given the player, to
+ * lend to full screen; [fullScreen] is a player that already is, whose button
+ * comes back out. While [lent], full screen shows it, and this draws nothing of
+ * it but black. [controls]: false hides them, as while full screen grows.
+ * [onShown]: told when its picture is drawn here (see [VideoSurface]); a new
+ * [viewKey] draws it in a new view, as when it comes back from full screen.
  */
 @Composable
 fun VideoPlayer(
@@ -105,19 +107,54 @@ fun VideoPlayer(
     startMs: Long = 0,
     fullScreen: Boolean = false,
     onEnded: () -> Unit = {},
-    onFullScreen: ((positionMs: Long) -> Unit)? = null,
+    onFullScreen: ((VideoHandle) -> Unit)? = null,
     startMuted: Boolean = false,
     onLeave: ((VideoState) -> Unit)? = null,
+    lent: Boolean = false,
+    controls: Boolean = true,
+    onShown: (() -> Unit)? = null,
+    viewKey: Any? = null,
 ) {
     val handle = rememberVideoHandle(url, startMs)
-    val media by handle.state
     LaunchedEffect(handle) { if (startMuted) handle.setMuted(true) }
     // Told where it got to as it leaves (before the platform's player is let go), so the
     // next player for the same clip can carry on from there.
     val leave by rememberUpdatedState(onLeave)
     DisposableEffect(handle) { onDispose { leave?.invoke(handle.state.value) } }
-    val ended by rememberUpdatedState(onEnded)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { handle.pause() }
+    if (lent) {
+        Box(modifier.background(Color.Black))
+    } else {
+        key(viewKey) { VideoView(handle, modifier, fullScreen, onEnded, onFullScreen?.let { { it(handle) } }, controls, onShown) }
+    }
+}
+
+/**
+ * HeyNaija's own controls over the platform's player, as the web draws them
+ * (apps/web/app/ui/video-player.tsx): a big play and pause in the middle, and a
+ * bar at the foot with play and pause, the time, a seek bar that shows what has
+ * loaded (played in the accent), mute and full screen. On a phone-sized player
+ * the seek bar has a row of its own above the buttons. While it plays they fade
+ * after a moment; a tap brings them back, or hides them again.
+ *
+ * It draws [handle]'s player, which belongs to whoever made it: a post's, or one
+ * lent to full screen. [onEnded] is told when the clip has played to its end.
+ * [onFullScreen] adds the full screen button; [fullScreen] is a player that
+ * already is, whose button comes back out. [controls]: false hides them.
+ * [onShown]: told when its picture is drawn here (see [VideoSurface]).
+ */
+@Composable
+fun VideoView(
+    handle: VideoHandle,
+    modifier: Modifier,
+    fullScreen: Boolean = false,
+    onEnded: () -> Unit = {},
+    onFullScreen: (() -> Unit)? = null,
+    controls: Boolean = true,
+    onShown: (() -> Unit)? = null,
+) {
+    val media by handle.state
+    val ended by rememberUpdatedState(onEnded)
     LaunchedEffect(media.ended) { if (media.ended) ended() }
 
     var awake by remember { mutableStateOf(true) }
@@ -135,7 +172,9 @@ fun VideoPlayer(
             awake = false
         }
     }
-    val fade by animateFloatAsState(if (shown) 1f else 0f, tween(200))
+    // Shown again once they are allowed: full screen has finished growing.
+    LaunchedEffect(controls) { if (controls) wake() }
+    val fade by animateFloatAsState(if (shown && controls) 1f else 0f, tween(200))
 
     BoxWithConstraints(
         modifier
@@ -152,7 +191,7 @@ fun VideoPlayer(
         val narrow = maxWidth < 420.dp
         val small = maxWidth < 300.dp
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        VideoSurface(handle, Modifier.matchParentSize())
+        VideoSurface(handle, Modifier.matchParentSize(), onShown)
         // The picture: a tap shows the controls, or hides them while it plays.
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { if (media.playing) awake = false } })
 
@@ -218,7 +257,7 @@ fun VideoPlayer(
                     }
                     if (onFullScreen != null) {
                         BarButton(if (fullScreen) Icons.ExitFullScreen else Icons.FullScreen, if (fullScreen) "Exit full screen" else "Full screen", shown) {
-                            onFullScreen(media.positionMs)
+                            onFullScreen()
                         }
                     }
                 }
@@ -328,3 +367,63 @@ private fun SeekBar(
  * [positionMs].
  */
 data class VideoPlace(val positionMs: Long, val muted: Boolean, val carryOn: Boolean)
+
+/**
+ * A post's player, lent to full screen (VideoScreen) while the post keeps it, so the
+ * clip plays on without a second player loading it again. The picture moves from
+ * the post to full screen and back ([stage]); each keeps showing it until the other
+ * has drawn its first, so it never goes black on the way.
+ */
+@Stable
+class VideoLend(val handle: VideoHandle, private val onReturn: () -> Unit = {}) {
+    var stage by mutableStateOf(LendStage.Opening)
+        private set
+
+    /** Full screen has it: from the tap until the post shows it again. */
+    val out: Boolean get() = stage != LendStage.Back
+
+    /** Full screen draws it, and the post draws black where it was. */
+    val inFullScreen: Boolean get() = stage == LendStage.FullScreen
+
+    /** A first picture was drawn where it was moving to: full screen as it opens, the post as it closes. */
+    fun shown() {
+        stage = when (stage) {
+            LendStage.Opening -> LendStage.FullScreen
+            LendStage.Returning -> LendStage.Back
+            else -> stage
+        }
+    }
+
+    /** Full screen opens without waiting longer for its first picture (one may not come while paused). */
+    fun openAnyway() {
+        if (stage == LendStage.Opening) stage = LendStage.FullScreen
+    }
+
+    /** Full screen has shrunk into the post: the post draws it again, in a new view ([onReturn]). */
+    fun handBack() {
+        if (stage == LendStage.Opening || stage == LendStage.FullScreen) {
+            stage = LendStage.Returning
+            onReturn()
+        }
+    }
+
+    /**
+     * Where the clip had got to, if the post let go of its player while full screen had
+     * it (Android makes the screens again when the phone turns): full screen then plays
+     * on from there with a player of its own.
+     */
+    var releasedAt by mutableStateOf<Long?>(null)
+        private set
+
+    /** Full screen has gone. */
+    fun giveBack() {
+        stage = LendStage.Back
+    }
+
+    fun release(positionMs: Long) {
+        releasedAt = positionMs
+    }
+}
+
+/** Where a lent player's picture is, as it moves to full screen and back ([VideoLend]). */
+enum class LendStage { Opening, FullScreen, Returning, Back }

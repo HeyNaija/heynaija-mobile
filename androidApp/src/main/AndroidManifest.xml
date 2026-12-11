@@ -30,8 +30,11 @@
         </intent>
     </queries>
 
+    <!-- enableOnBackInvokedCallback: predictive back on Android 14 and 15 too (16 has it on by
+         default). A picture, video or the sign-in sheet follows the back gesture (nav/Layer.kt). -->
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

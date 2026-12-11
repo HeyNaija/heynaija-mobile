@@ -8,9 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
 import coil3.ComponentRegistry
 import coil3.decode.Decoder
 import coil3.decode.SkiaImageDecoder
+import kotlin.coroutines.CoroutineContext
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -95,6 +97,11 @@ actual fun rememberReducedMotion(): Boolean {
         onDispose { center.removeObserver(observer) }
     }
     return reduced
+}
+
+/** Compose sets every animation's time to 0 under Reduce Motion; the fade that replaces movement keeps its own. */
+actual val reducedMotionFade: CoroutineContext = object : MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
 }
 
 /**

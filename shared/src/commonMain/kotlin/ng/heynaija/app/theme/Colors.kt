@@ -34,6 +34,8 @@ data class HeyNaijaColors(
     val scrim: Color,
     val scrimStrong: Color,
     val onScrim: Color,
+    /** Behind a sheet or a dialog, over the screen it opened from: the web's `--modal-scrim`. */
+    val modalScrim: Color = Color(0x7A070D0B),
     /** Avatar backgrounds, one per hash bucket. */
     val tones: List<Color>,
     /** Behind a product's photo on its link card, shown whole on white as shops show it (`.link-card.is-product`), in both themes. */

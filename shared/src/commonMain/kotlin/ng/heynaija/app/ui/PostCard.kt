@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +63,10 @@ import ng.heynaija.app.api.QuotedPost
 import ng.heynaija.app.api.mediaFile
 import ng.heynaija.app.api.mediaUrl
 import ng.heynaija.app.launchCatching
+import ng.heynaija.app.media.MediaOrigin
+import ng.heynaija.app.media.VideoLend
 import ng.heynaija.app.media.VideoPlace
+import ng.heynaija.app.media.mediaOrigin
 import ng.heynaija.app.media.VideoPlayer
 import ng.heynaija.app.nav.Entry
 import ng.heynaija.app.nav.Route
@@ -314,8 +318,10 @@ private fun Body(post: Post, focused: Boolean, compact: Boolean, open: () -> Uni
     }
     post.poll?.let { PollCard(post, it, Modifier.padding(top = gap)) }
     if (post.images.isNotEmpty()) {
+        // Where each picture sits, for full screen to grow from and shrink back into.
+        val origins = remember(post.id, post.images.size) { post.images.map { MediaOrigin() } }
         MediaCover(post.coverMedia, Modifier.padding(top = gap)) {
-            PostImages(post.images, Modifier.padding(top = gap)) { index -> app.navigator.push(Route.Images(post.images, index)) }
+            PostImages(post.images, Modifier.padding(top = gap), origins) { index -> app.navigator.push(Route.Images(post.images, index, origins)) }
         }
     }
     post.video?.let { video -> MediaCover(post.coverMedia, Modifier.padding(top = gap)) { VideoPoster(video, post.id, Modifier.padding(top = gap)) } }
@@ -428,16 +434,17 @@ const val VideoNarrowest = 3f / 4f
 /**
  * One picture at its own shape (only beyond 9:16 or 2:1 is it cropped); two to four
  * share a 16:9 frame, as on the web: side by side, the first tall beside two, or two by two.
+ * [origins], one per picture, are kept told where each sits.
  */
 @Composable
-fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, onOpen: (Int) -> Unit) {
+fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, origins: List<MediaOrigin>? = null, onOpen: (Int) -> Unit) {
     if (images.size == 1) {
         val image = images.first()
-        Picture(image, modifier.mediaFrame((image.width.toFloat() / image.height).coerceIn(9f / 16f, 2f)).clickable { onOpen(0) })
+        Picture(image, modifier.mediaFrame((image.width.toFloat() / image.height).coerceIn(9f / 16f, 2f)).clickable { onOpen(0) }, origin = origins?.firstOrNull())
         return
     }
     @Composable
-    fun Tile(index: Int, tile: Modifier) = Picture(images[index], tile.clickable { onOpen(index) }, rounded = false)
+    fun Tile(index: Int, tile: Modifier) = Picture(images[index], tile.clickable { onOpen(index) }, rounded = false, origin = origins?.getOrNull(index))
     val gap = Arrangement.spacedBy(2.dp)
     Row(
         modifier
@@ -470,13 +477,13 @@ fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, onOpen: (
 }
 
 @Composable
-private fun Picture(image: PostImage, modifier: Modifier, rounded: Boolean = true) {
+private fun Picture(image: PostImage, modifier: Modifier, rounded: Boolean = true, origin: MediaOrigin? = null) {
     val colors = HeyNaija.colors
     val edge = if (rounded) Modifier.clip(Radii.control).border(1.dp, colors.line, Radii.control) else Modifier
     // A GIF moves in the list, as on the web.
     val playback = rememberGifPlayback(image)
-    Box(modifier.then(edge).background(colors.panel)) {
-        UploadedImage(image, "640", playback, ContentScale.Crop, Modifier.matchParentSize())
+    Box(modifier.mediaOrigin(origin).then(edge).background(colors.panel)) {
+        UploadedImage(image, "640", playback, ContentScale.Crop, Modifier.matchParentSize(), onShown = origin?.let { o -> { o.painter = it } })
         if (image.animated) {
             Row(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth(),
@@ -501,7 +508,8 @@ private fun Modifier.goneIfCut(): Modifier = layout { measurable, constraints ->
  * never autoplay; a tap plays it here, in the card. Only one plays at a time:
  * starting another puts this one's poster back. It stops when it scrolls out of
  * the list or its screen is left, and the poster comes back when it ends. Full
- * screen carries on from the same point.
+ * screen grows from the card with the same player, which plays on there, and
+ * gives it back when it shrinks into the card again.
  */
 @Composable
 private fun VideoPoster(video: PostVideo, postId: String, modifier: Modifier) {
@@ -511,7 +519,20 @@ private fun VideoPoster(video: PostVideo, postId: String, modifier: Modifier) {
     val playlist = video.playlists?.all?.let(::mediaFile)
     var started by remember(postId) { mutableStateOf(false) }
     var startAt by remember(postId) { mutableLongStateOf(0L) }
-    var toFullScreen by remember(postId) { mutableStateOf(false) }
+    // Where the card sits, for full screen to grow from and shrink back into.
+    val origin = remember(postId) { MediaOrigin() }
+    // The player while full screen has it.
+    var lend by remember(postId) { mutableStateOf<VideoLend?>(null) }
+    // Its view of the picture is made again when full screen gives it back, to draw it here again.
+    var returns by remember(postId) { mutableIntStateOf(0) }
+    val lent = lend?.out == true
+    LaunchedEffect(lent) {
+        if (!lent) {
+            // It ended in full screen: the poster comes back, as when it ends here.
+            if (lend?.handle?.state?.value?.ended == true) started = false
+            lend = null
+        }
+    }
     val playing by app.playingVideo.collectAsState()
     val active = started && playing == postId
     // The screen this post is on: a player that leaves while it is not the one showing
@@ -519,11 +540,11 @@ private fun VideoPoster(video: PostVideo, postId: String, modifier: Modifier) {
     val screen = LocalViewModelStoreOwner.current as? Entry
     // The moment another screen takes over (a post opened on top, this one closed, another
     // tab), the clip is handed on, not left playing behind it until the slide ends: the
-    // next screen picks it up as its own slide starts.
-    val onTop = screen == null || app.navigator.top.id == screen.id
+    // next screen picks it up as its own slide starts. Full screen is the same player.
+    val onTop = screen == null || app.navigator.top.id == screen.id || lent
     LaunchedEffect(onTop) { if (!onTop) started = false }
-    // It was playing when the screen it was on was left (the feed for this post, the post
-    // for the feed, or full screen for the post): it plays on here from the same point.
+    // It was playing when the screen it was on was left (the feed for this post, or the
+    // post for the feed): it plays on here from the same point.
     val carry = playlist?.let { app.videoPlace(it) }?.carryOn == true
     LaunchedEffect(carry) {
         val place = if (carry) app.takeVideoToCarryOn(playlist) else null
@@ -536,6 +557,7 @@ private fun VideoPoster(video: PostVideo, postId: String, modifier: Modifier) {
     Box(
         modifier
             .mediaFrame(shown)
+            .mediaOrigin(origin)
             .clip(Radii.control)
             .background(Color.Black)
             .border(1.dp, HeyNaija.colors.line, Radii.control),
@@ -545,19 +567,24 @@ private fun VideoPoster(video: PostVideo, postId: String, modifier: Modifier) {
                 playlist,
                 Modifier.matchParentSize(),
                 startMs = startAt,
-                onEnded = { started = false },
-                onFullScreen = { at ->
-                    toFullScreen = true
-                    started = false
-                    app.navigator.push(Route.Video(playlist, at))
+                // Full screen says when it ends there, once it has given the player back.
+                onEnded = { if (lend == null) started = false },
+                onFullScreen = { handle ->
+                    val lending = VideoLend(handle) { returns++ }
+                    lend = lending
+                    app.navigator.push(Route.Video(playlist, handle.state.value.positionMs, origin, lending))
                 },
                 startMuted = app.videoPlace(playlist)?.muted == true,
                 onLeave = { left ->
-                    // Full screen carries on from here and keeps its own place when it closes.
-                    val screenLeft = !toFullScreen && screen != null && app.navigator.top.id != screen.id
-                    toFullScreen = false
+                    // Let go while full screen had it: full screen plays on with its own from here.
+                    lend?.takeIf { it.out }?.release(left.positionMs)
+                    val screenLeft = screen != null && app.navigator.top.id != screen.id
                     app.keepVideoPlace(playlist, if (left.ended) null else VideoPlace(left.positionMs, left.muted, carryOn = screenLeft && left.playing))
                 },
+                lent = lend?.inFullScreen == true,
+                // Its first picture after moving to full screen, or back into the post.
+                onShown = lend?.let { it::shown },
+                viewKey = returns,
             )
         } else {
             Box(

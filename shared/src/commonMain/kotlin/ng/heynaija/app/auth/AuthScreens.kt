@@ -1,5 +1,12 @@
 package ng.heynaija.app.auth
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -83,6 +90,8 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.theme.Motion
+import ng.heynaija.app.platform.rememberReducedMotion
 
 private const val CONNECTION = "Something went wrong. Check your connection and try again."
 
@@ -101,6 +110,29 @@ private fun FormPage(title: String, lead: String?, onClose: (() -> Unit)?, conte
             content()
         }
     }
+}
+
+/**
+ * A form's pages, one after another inside the sign-in sheet: a page further on
+ * ([forward]) slides in from the end, and going back slides the other way. Reduce
+ * Motion fades between them.
+ */
+@Composable
+private fun <T> Steps(page: T, forward: (from: T, to: T) -> Boolean, content: @Composable (T) -> Unit) {
+    val reduced = rememberReducedMotion()
+    AnimatedContent(
+        page,
+        transitionSpec = {
+            if (reduced) {
+                fadeIn(tween(Motion.STEP_MS)) togetherWith fadeOut(tween(Motion.STEP_MS))
+            } else {
+                val way = if (forward(initialState, targetState)) 1 else -1
+                (slideInHorizontally(tween(Motion.STEP_MS, easing = Motion.Move)) { way * it / 3 } + fadeIn(tween(Motion.STEP_MS))) togetherWith
+                    (slideOutHorizontally(tween(Motion.STEP_MS, easing = Motion.Move)) { -way * it / 3 } + fadeOut(tween(Motion.STEP_MS / 2)))
+            }
+        },
+        label = "form page",
+    ) { content(it) }
 }
 
 @Composable
@@ -266,38 +298,41 @@ fun SignInScreen() {
         }
     }
 
-    if (!sent) {
-        FormPage("Sign in", "We will email you a code. No password needed.", onClose = { app.navigator.pop() }) {
-            Field(email, { email = it }, "Email", placeholder = "you@example.com", keyboardType = KeyboardType.Email, onDone = { if (email.contains('@') && agreed) send() })
-            TermsAgreement(agreed) { agreed = it }
-            FormError(error)
-            PrimaryButton("Email me a code", ::send, Modifier.fillMaxWidth(), enabled = email.contains('@') && agreed && !busy, busy = busy && providerBusy == null)
-            if (providers.isNotEmpty()) Or()
-            for (provider in providers) provider.button({ withProvider(provider) }, false, agreed && !busy, providerBusy == provider.name)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)
-                Text(
-                    "Join HeyNaija",
-                    Modifier.clickable { app.navigator.replace(Route.SignUp()) },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = HeyNaija.colors.accentStrong,
-                )
+    // The code's page slides in after the email's, inside the sheet.
+    Steps(sent, forward = { _, to -> to }) { codeSent ->
+        if (!codeSent) {
+            FormPage("Sign in", "We will email you a code. No password needed.", onClose = { app.navigator.pop() }) {
+                Field(email, { email = it }, "Email", placeholder = "you@example.com", keyboardType = KeyboardType.Email, onDone = { if (email.contains('@') && agreed) send() })
+                TermsAgreement(agreed) { agreed = it }
+                FormError(error)
+                PrimaryButton("Email me a code", ::send, Modifier.fillMaxWidth(), enabled = email.contains('@') && agreed && !busy, busy = busy && providerBusy == null)
+                if (providers.isNotEmpty()) Or()
+                for (provider in providers) provider.button({ withProvider(provider) }, false, agreed && !busy, providerBusy == provider.name)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("New here? ", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)
+                    Text(
+                        "Join HeyNaija",
+                        Modifier.clickable { app.navigator.replace(Route.SignUp()) },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = HeyNaija.colors.accentStrong,
+                    )
+                }
+                ServerNote()
             }
-            ServerNote()
-        }
-    } else {
-        FormPage(
-            "Check your email",
-            linking?.let { "$it confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $it is connected to the account after that." }
-                ?: "We sent a code to ${email.trim()}. It works for 15 minutes.",
-            onClose = { app.navigator.pop() },
-        ) {
-            Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword, onDone = { if (code.length == 6) finish() })
-            FormError(error)
-            PrimaryButton("Sign in", ::finish, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Send a new code", { code = ""; providers.firstOrNull { it.name == linking }?.let(::withProvider) ?: send() })
-                SecondaryButton(if (linking != null) "Start again" else "Use another email", { sent = false; linking = null; linked = null; code = ""; error = null })
+        } else {
+            FormPage(
+                "Check your email",
+                linking?.let { "$it confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $it is connected to the account after that." }
+                    ?: "We sent a code to ${email.trim()}. It works for 15 minutes.",
+                onClose = { app.navigator.pop() },
+            ) {
+                Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword, onDone = { if (code.length == 6) finish() })
+                FormError(error)
+                PrimaryButton("Sign in", ::finish, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("Send a new code", { code = ""; providers.firstOrNull { it.name == linking }?.let(::withProvider) ?: send() })
+                    SecondaryButton(if (linking != null) "Start again" else "Use another email", { sent = false; linking = null; linked = null; code = ""; error = null })
+                }
             }
         }
     }
@@ -569,113 +604,116 @@ fun SignUpScreen(initialInvite: String = "") {
         val before = steps?.let { it.getOrNull(it.indexOf(from) - 1) }
         if (before == null) close() else { step = before; error = null }
     }
-    when (page) {
-        JoinStep.Start -> FormPage(
-            "Join HeyNaija",
-            when (needsInvite) {
-                true -> "HeyNaija is open by invite while it grows. Enter the code someone sent you."
-                false -> "Confirm your age, then make your account."
-                null -> null
-            },
-            close,
-        ) {
-            if (needsInvite == true) Field(invite, { invite = it.uppercase() }, "Invite code", placeholder = "HN-XXXX-XXXX-XXXX", onDone = { })
-            // As /join on the web: the box, unless the server asks for a date of birth (the next step then).
-            if (asksBirthDate == false) AdultBox(adult) { adult = it }
-            FormError(error)
-            PrimaryButton("Continue", {
-                run {
-                    // Where the law asks, the app store confirms the age before anything else.
-                    app.ageRefusal(ageSignals)?.let { error = it; return@run }
-                    if (needsInvite == true && !app.api.inviteUsable(invite.trim())) {
-                        error = "That invite code is not valid. Check it, or ask whoever invited you for a new one."
-                    } else {
-                        next(JoinStep.Start)
+    // Each page slides in after the last, inside the sheet, and back the other way.
+    Steps(page, forward = { from, to -> to.ordinal > from.ordinal }) { shown ->
+        when (shown) {
+            JoinStep.Start -> FormPage(
+                "Join HeyNaija",
+                when (needsInvite) {
+                    true -> "HeyNaija is open by invite while it grows. Enter the code someone sent you."
+                    false -> "Confirm your age, then make your account."
+                    null -> null
+                },
+                close,
+            ) {
+                if (needsInvite == true) Field(invite, { invite = it.uppercase() }, "Invite code", placeholder = "HN-XXXX-XXXX-XXXX", onDone = { })
+                // As /join on the web: the box, unless the server asks for a date of birth (the next step then).
+                if (asksBirthDate == false) AdultBox(adult) { adult = it }
+                FormError(error)
+                PrimaryButton("Continue", {
+                    run {
+                        // Where the law asks, the app store confirms the age before anything else.
+                        app.ageRefusal(ageSignals)?.let { error = it; return@run }
+                        if (needsInvite == true && !app.api.inviteUsable(invite.trim())) {
+                            error = "That invite code is not valid. Check it, or ask whoever invited you for a new one."
+                        } else {
+                            next(JoinStep.Start)
+                        }
                     }
-                }
-            }, Modifier.fillMaxWidth(), enabled = (needsInvite == false || invite.isNotBlank()) && (asksBirthDate == true || adult), busy = busy || steps == null)
-            AlreadyAMember()
-        }
-        JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for adults while it is in beta.", { back(JoinStep.Age) }) {
-            BirthDateFields(birth, { birth = it }, confirmed, { confirmed = it })
-            FormError(error)
-            PrimaryButton("Continue", {
-                val date = birth.iso() ?: return@PrimaryButton
-                run {
-                    // When this is the first page, the app store's check comes here. After the first
-                    // page it has passed already, and this answers at once.
-                    app.ageRefusal(ageSignals)?.let { error = it; return@run }
-                    val (outcome, joinAge) = app.api.checkAge(date)
-                    when (outcome) {
-                        "allowed" -> next(JoinStep.Age)
-                        "too_young" -> error = "Sorry, you cannot join HeyNaija yet: it is open to people aged $joinAge and over."
-                        else -> error = "That is not a real date. Check the day, month and year."
-                    }
-                }
-            }, Modifier.fillMaxWidth(), enabled = birth.iso() != null && confirmed, busy = busy)
-            if (first == JoinStep.Age) AlreadyAMember()
-        }
-        JoinStep.Account -> FormPage(
-            "Make your account",
-            if (providers.isNotEmpty()) "Choose your handle, then join with your email or with ${providers.joinToString(" or ") { it.name }}. No password needed."
-            else "We will email you a code to finish. No password needed.",
-            { back(JoinStep.Account) },
-        ) {
-            Field(
-                handle,
-                { handle = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(20) },
-                "Handle",
-                placeholder = "3 to 20 letters, numbers or _",
-                error = fieldErrors["traits.handle"],
-            )
-            Text("People find you by @${handle.ifEmpty { "handle" }}. You can change it later on the web.", style = MaterialTheme.typography.labelSmall, color = HeyNaija.colors.muted)
-            Field(email, { email = it }, "Email", placeholder = "you@example.com", keyboardType = KeyboardType.Email, error = fieldErrors["traits.email"])
-            TermsAgreement(agreed) { agreed = it }
-            FormError(error)
-            PrimaryButton("Email me a code", ::sendCode, Modifier.fillMaxWidth(), enabled = email.contains('@') && handle.length >= 3 && agreed && !busy, busy = busy && providerBusy == null)
-            if (providers.isNotEmpty()) Or()
-            for (provider in providers) {
-                provider.button({ joinWith(provider) }, true, handle.length >= 3 && agreed && !busy, providerBusy == provider.name)
-                Text(provider.note, style = MaterialTheme.typography.labelSmall, color = HeyNaija.colors.muted)
+                }, Modifier.fillMaxWidth(), enabled = (needsInvite == false || invite.isNotBlank()) && (asksBirthDate == true || adult), busy = busy || steps == null)
+                AlreadyAMember()
             }
-        }
-        JoinStep.Code -> FormPage("Check your email", "We sent a code to ${email.trim()}. It works for 15 minutes.", { step = JoinStep.Account }) {
-            Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword)
-            FormError(error)
-            PrimaryButton("Join HeyNaija", {
-                val id = flow ?: return@PrimaryButton
-                run {
-                    when (val answer = app.kratos.finishSignup(id, email.trim(), handle.trim().lowercase(), extras(), code.trim())) {
-                        is AuthStep.Done -> app.signedIn(answer.token)
-                        is AuthStep.Refused -> error = answer.messages["code"] ?: answer.first()
-                        AuthStep.Expired -> { step = JoinStep.Account; error = "That code has expired. Send yourself a new one." }
-                        AuthStep.Sent -> error = "That code is not right. Check the email and try again."
-                        is AuthStep.ConfirmEmail, is AuthStep.NoAccount -> error = CONNECTION
+            JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for adults while it is in beta.", { back(JoinStep.Age) }) {
+                BirthDateFields(birth, { birth = it }, confirmed, { confirmed = it })
+                FormError(error)
+                PrimaryButton("Continue", {
+                    val date = birth.iso() ?: return@PrimaryButton
+                    run {
+                        // When this is the first page, the app store's check comes here. After the first
+                        // page it has passed already, and this answers at once.
+                        app.ageRefusal(ageSignals)?.let { error = it; return@run }
+                        val (outcome, joinAge) = app.api.checkAge(date)
+                        when (outcome) {
+                            "allowed" -> next(JoinStep.Age)
+                            "too_young" -> error = "Sorry, you cannot join HeyNaija yet: it is open to people aged $joinAge and over."
+                            else -> error = "That is not a real date. Check the day, month and year."
+                        }
                     }
+                }, Modifier.fillMaxWidth(), enabled = birth.iso() != null && confirmed, busy = busy)
+                if (first == JoinStep.Age) AlreadyAMember()
+            }
+            JoinStep.Account -> FormPage(
+                "Make your account",
+                if (providers.isNotEmpty()) "Choose your handle, then join with your email or with ${providers.joinToString(" or ") { it.name }}. No password needed."
+                else "We will email you a code to finish. No password needed.",
+                { back(JoinStep.Account) },
+            ) {
+                Field(
+                    handle,
+                    { handle = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(20) },
+                    "Handle",
+                    placeholder = "3 to 20 letters, numbers or _",
+                    error = fieldErrors["traits.handle"],
+                )
+                Text("People find you by @${handle.ifEmpty { "handle" }}. You can change it later on the web.", style = MaterialTheme.typography.labelSmall, color = HeyNaija.colors.muted)
+                Field(email, { email = it }, "Email", placeholder = "you@example.com", keyboardType = KeyboardType.Email, error = fieldErrors["traits.email"])
+                TermsAgreement(agreed) { agreed = it }
+                FormError(error)
+                PrimaryButton("Email me a code", ::sendCode, Modifier.fillMaxWidth(), enabled = email.contains('@') && handle.length >= 3 && agreed && !busy, busy = busy && providerBusy == null)
+                if (providers.isNotEmpty()) Or()
+                for (provider in providers) {
+                    provider.button({ joinWith(provider) }, true, handle.length >= 3 && agreed && !busy, providerBusy == provider.name)
+                    Text(provider.note, style = MaterialTheme.typography.labelSmall, color = HeyNaija.colors.muted)
                 }
-            }, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
-            SecondaryButton("Send a new code", ::sendCode)
-        }
-        JoinStep.Link -> FormPage(
-            "You already have an account",
-            "$linking confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $linking is connected to the account after that" +
-                if (invite.isNotBlank()) ", and your invite is not used." else ".",
-            { step = JoinStep.Account },
-        ) {
-            Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword)
-            FormError(error)
-            PrimaryButton("Sign in", {
-                val id = flow ?: return@PrimaryButton
-                run {
-                    when (val answer = app.kratos.finishLogin(id, email.trim(), code.trim())) {
-                        is AuthStep.Done -> app.signedIn(answer.token, via = linked)
-                        is AuthStep.Refused -> error = answer.messages["code"] ?: answer.first()
-                        AuthStep.Expired -> { step = JoinStep.Account; error = "That code has expired. Continue with $linking again for a new one." }
-                        AuthStep.Sent -> error = "That code is not right. Check the email and try again."
-                        is AuthStep.ConfirmEmail, is AuthStep.NoAccount -> error = CONNECTION
+            }
+            JoinStep.Code -> FormPage("Check your email", "We sent a code to ${email.trim()}. It works for 15 minutes.", { step = JoinStep.Account }) {
+                Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword)
+                FormError(error)
+                PrimaryButton("Join HeyNaija", {
+                    val id = flow ?: return@PrimaryButton
+                    run {
+                        when (val answer = app.kratos.finishSignup(id, email.trim(), handle.trim().lowercase(), extras(), code.trim())) {
+                            is AuthStep.Done -> app.signedIn(answer.token)
+                            is AuthStep.Refused -> error = answer.messages["code"] ?: answer.first()
+                            AuthStep.Expired -> { step = JoinStep.Account; error = "That code has expired. Send yourself a new one." }
+                            AuthStep.Sent -> error = "That code is not right. Check the email and try again."
+                            is AuthStep.ConfirmEmail, is AuthStep.NoAccount -> error = CONNECTION
+                        }
                     }
-                }
-            }, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
+                }, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
+                SecondaryButton("Send a new code", ::sendCode)
+            }
+            JoinStep.Link -> FormPage(
+                "You already have an account",
+                "$linking confirmed ${email.trim()}, which already has a HeyNaija account. Enter the code we emailed there to sign in; $linking is connected to the account after that" +
+                    if (invite.isNotBlank()) ", and your invite is not used." else ".",
+                { step = JoinStep.Account },
+            ) {
+                Field(code, { code = it.filter(Char::isDigit).take(6) }, "Code", placeholder = "6 digits", keyboardType = KeyboardType.NumberPassword)
+                FormError(error)
+                PrimaryButton("Sign in", {
+                    val id = flow ?: return@PrimaryButton
+                    run {
+                        when (val answer = app.kratos.finishLogin(id, email.trim(), code.trim())) {
+                            is AuthStep.Done -> app.signedIn(answer.token, via = linked)
+                            is AuthStep.Refused -> error = answer.messages["code"] ?: answer.first()
+                            AuthStep.Expired -> { step = JoinStep.Account; error = "That code has expired. Continue with $linking again for a new one." }
+                            AuthStep.Sent -> error = "That code is not right. Check the email and try again."
+                            is AuthStep.ConfirmEmail, is AuthStep.NoAccount -> error = CONNECTION
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), enabled = code.length == 6, busy = busy)
+            }
         }
     }
 }
