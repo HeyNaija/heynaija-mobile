@@ -297,6 +297,13 @@ class HeyNaijaApi(
 
     suspend fun setFollow(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/follow") }
 
+    /**
+     * The bell on a profile (ADR 0047 in the web repository): told about each new post
+     * of someone the member follows. Refused with 403 `not_following`, or `unavailable`
+     * (on a minor's profile, for someone the minor does not follow).
+     */
+    suspend fun setBell(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/bell") }
+
     suspend fun setBlock(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/block") }
 
     suspend fun setMute(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/mute") }

@@ -182,7 +182,7 @@ private val REASONS = mapOf(
 )
 
 /** What happened, in the web's words (apps/web/app/(main)/notifications/page.tsx). */
-private fun describe(n: Notification): Pair<ImageVector, String> {
+internal fun describe(n: Notification): Pair<ImageVector, String> {
     val gist = n.post?.gistId != null
     return when (n.kind) {
         "reply" -> Icons.Bubble to if (gist) "replied in a Gist" else "replied to your post"
@@ -193,6 +193,8 @@ private fun describe(n: Notification): Pair<ImageVector, String> {
         "follow" -> Icons.Follow to "followed you"
         "story_update" -> Icons.Story to "added to their story"
         "community_announcement" -> Icons.Megaphone to "posted an announcement in ${n.community?.name ?: "a community"}"
+        // Someone whose bell the member turned on (ADR 0047).
+        "new_post" -> Icons.Bell to "posted"
         // Games (ADR 0028): only to members with Games; the list leaves them out for anyone else.
         "chess_challenge" -> Icons.Chess to "challenged you to ${n.challenge?.phrase?.takeIf { it.isNotBlank() } ?: "a game of chess"}."
         "chess_game_started" -> Icons.Chess to "accepted your challenge. Your game has started."
@@ -239,8 +241,9 @@ private fun webTarget(n: Notification): String? = when (n.kind) {
 }
 
 /** Where pressing it goes (apps/web/lib/notification-target.ts): a reply in a Gist opens in its Gist. */
-private fun target(n: Notification): Route? = when (n.kind) {
-    "reply", "like", "repost", "quote", "mention", "post_restored", "post_labelled", "story_update", "community_announcement" -> n.post?.let { Route.Thread(it.id, gist = it.gistId) }
+internal fun target(n: Notification): Route? = when (n.kind) {
+    "reply", "like", "repost", "quote", "mention", "post_restored", "post_labelled", "story_update", "community_announcement", "new_post" ->
+        n.post?.let { Route.Thread(it.id, gist = it.gistId) }
     "follow" -> n.actor?.let { Route.Profile(it.handle) }
     "avatar_removed", "profile_cleared" -> Route.EditProfile
     "moderator_revoked" -> n.community?.let { Route.Community(it.slug) }
@@ -397,7 +400,7 @@ private fun NotificationRow(n: Notification, now: Instant) {
                 Box(Modifier.padding(start = 8.dp, top = 8.dp).size(8.dp).clip(CircleShape).background(colors.accent))
             }
         }
-        n.post?.excerpt?.takeIf { it.isNotBlank() && n.kind in setOf("reply", "like", "repost", "quote", "mention", "story_update", "community_announcement") }?.let {
+        n.post?.excerpt?.takeIf { it.isNotBlank() && n.kind in EXCERPT_KINDS }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -417,8 +420,11 @@ private fun NotificationRow(n: Notification, now: Instant) {
     }
 }
 
+/** The kinds whose card shows the start of the post. */
+internal val EXCERPT_KINDS = setOf("reply", "like", "repost", "quote", "mention", "story_update", "community_announcement", "new_post")
+
 /** Where the card leads, in the web's words. */
-private fun destination(n: Notification): String = when (n.kind) {
+internal fun destination(n: Notification): String = when (n.kind) {
     "reply" -> "View reply"
     "quote" -> "View quote"
     "mention" -> "View mention"

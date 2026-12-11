@@ -351,6 +351,12 @@ data class Profile(
     val founderBadge: Boolean = false,
     /** One of HeyNaija's automated accounts (The Arbiter, Keke); nobody signs in to it. Older servers leave it out. */
     val automatedBadge: Boolean = false,
+    /**
+     * The viewer's bell on this profile (ADR 0047 in the web repository): whether it is on.
+     * Null when it is not offered: signed out, their own profile, someone they do not
+     * follow, or a minor who does not follow them. Older servers leave it out: no bell.
+     */
+    val viewerBell: Boolean? = null,
 )
 
 @Serializable
@@ -415,8 +421,9 @@ data class NotificationPage(
 data class Notification(
     val id: String,
     /**
-     * 'reply', 'like', 'repost', 'quote', 'mention', 'follow', or a moderation
-     * outcome ('post_removed', 'post_restored', 'report_resolved', ...).
+     * 'reply', 'like', 'repost', 'quote', 'mention', 'follow', 'new_post' (someone
+     * whose bell the member turned on posted), or a moderation outcome
+     * ('post_removed', 'post_restored', 'report_resolved', ...).
      */
     val kind: String,
     val createdAt: String,
@@ -588,6 +595,8 @@ val NOTIFICATION_KINDS = listOf(
     "repost" to "Reposts",
     "follow" to "New followers",
     "story_update" to "Stories you follow",
+    // The bell on profiles (ADR 0047 in the web repository), in the web's words.
+    "new_post" to "Someone whose bell you turned on makes a new post",
     "community_announcement" to "Community announcements",
 )
 

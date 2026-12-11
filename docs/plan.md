@@ -31,6 +31,10 @@ What the apps do now, what comes next, and what the backend
 - **Feeds:** Discover, Latest and Following, as on the web; profiles (posts,
   replies, media, pinned post), communities (join, leave, rules, pinned post),
   hashtags and bookmarks.
+- **The bell on profiles** (ADR 0047 in the web repository): beside **Following**
+  on the profile of someone the member follows. While it is on, each of their new
+  posts and quotes is a notification and a push, "@ada posted". Settings →
+  Notifications can turn these off.
 - **Automated accounts** (The Arbiter for HeyNaija Games, ADR 0028 in the web
   repository, and Keke): the official tick, a green shield (not the identity
   tick), beside the name on their posts and replies and on their profile, which
