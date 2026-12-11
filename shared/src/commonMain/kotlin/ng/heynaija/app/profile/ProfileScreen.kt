@@ -1,12 +1,14 @@
 package ng.heynaija.app.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -21,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +43,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +59,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.FollowList
+import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.Profile
 import ng.heynaija.app.launchCatching
 import ng.heynaija.app.games.chess.ChessLine
@@ -81,7 +87,21 @@ import ng.heynaija.app.ui.plural
 
 data class ProfileState(val profile: Profile? = null, val failed: Boolean = false, val missing: Boolean = false)
 
-class ProfileViewModel(private val app: AppState, private val handle: String) : ViewModel() {
+/** The bell's words (ADR 0047 in the web repository), as the web's flash.ts has them. */
+internal const val BELL_ON = "Bell on. You will be told about each of their new posts."
+internal const val BELL_OFF = "Bell off. You will no longer be told about their new posts."
+internal const val BELL_FAILED = "That did not work. Try again in a moment."
+
+/** A profile and what the viewer can do on it. Given only what it needs, so tests can make one without the app. */
+class ProfileViewModel internal constructor(
+    private val api: HeyNaijaApi,
+    private val handle: String,
+    account: Flow<Account>,
+    private val say: (String) -> Unit,
+    private val emit: (PostChange) -> Unit,
+) : ViewModel() {
+    constructor(app: AppState, handle: String) : this(app.api, handle, app.account, app::say, app::emit)
+
     private val _state = MutableStateFlow(ProfileState())
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
@@ -89,7 +109,7 @@ class ProfileViewModel(private val app: AppState, private val handle: String) : 
         load()
         // The member's own name, bio and photo, as soon as they change them.
         viewModelScope.launch {
-            app.account
+            account
                 .map { (it as? Account.SignedIn)?.me }
                 .filterNotNull()
                 .map { Triple(it.displayName, it.bio, it.avatar) }
@@ -105,7 +125,7 @@ class ProfileViewModel(private val app: AppState, private val handle: String) : 
         _state.update { it.copy(failed = false) }
         viewModelScope.launch {
             try {
-                _state.value = ProfileState(app.api.profile(handle))
+                _state.value = ProfileState(api.profile(handle))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -119,7 +139,7 @@ class ProfileViewModel(private val app: AppState, private val handle: String) : 
     private fun change(update: (Profile) -> Profile, failure: String, call: suspend () -> Unit) {
         val before = _state.value.profile ?: return
         _state.update { it.copy(profile = update(before)) }
-        viewModelScope.launchCatching(app, failure) {
+        viewModelScope.launchCatching(say, failure) {
             try {
                 call()
             } catch (e: Exception) {
@@ -132,21 +152,54 @@ class ProfileViewModel(private val app: AppState, private val handle: String) : 
     fun toggleFollow() {
         val p = _state.value.profile ?: return
         val on = !p.viewerFollows
-        change({ it.copy(viewerFollows = on, followerCount = it.followerCount + if (on) 1 else -1) }, "That did not go through.") {
-            app.api.setFollow(handle, on)
+        // Unfollowing takes the bell away (ADR 0047). Following offers it again, off: the profile says whether it does.
+        change({ it.copy(viewerFollows = on, followerCount = it.followerCount + if (on) 1 else -1, viewerBell = if (on) it.viewerBell else null) }, "That did not go through.") {
+            api.setFollow(handle, on)
+            if (on) readBell()
+        }
+    }
+
+    /**
+     * Whether the bell is offered, after following: off for most, and not at all on the
+     * profile of a minor who does not follow the member back. A failure leaves it out
+     * until the profile is loaded again: the follow itself went through.
+     */
+    private suspend fun readBell() {
+        val bell = try {
+            api.profile(handle).viewerBell
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        _state.update { s -> s.copy(profile = s.profile?.let { if (it.viewerFollows) it.copy(viewerBell = bell) else it }) }
+    }
+
+    /** The bell (ADR 0047): told about each of their new posts. Only while it is offered. */
+    fun toggleBell() {
+        val on = when (_state.value.profile?.viewerBell) {
+            true -> false
+            false -> true
+            null -> return
+        }
+        change({ it.copy(viewerBell = on) }, BELL_FAILED) {
+            api.setBell(handle, on)
+            // The only sign of it is a small icon, so it is said, as on the web.
+            say(if (on) BELL_ON else BELL_OFF)
         }
     }
 
     fun setMute(on: Boolean) = change({ it.copy(viewerMutes = on) }, "That did not go through.") {
-        app.api.setMute(handle, on)
-        app.say(if (on) "Muted @$handle" else "Unmuted @$handle")
+        api.setMute(handle, on)
+        say(if (on) "Muted @$handle" else "Unmuted @$handle")
     }
 
-    fun setBlock(on: Boolean) = change({ it.copy(viewerBlocks = on, viewerFollows = false) }, "That did not go through.") {
-        app.api.setBlock(handle, on)
+    // A block, either way, takes the bell away (ADR 0047).
+    fun setBlock(on: Boolean) = change({ it.copy(viewerBlocks = on, viewerFollows = false, viewerBell = null) }, "That did not go through.") {
+        api.setBlock(handle, on)
         // Their posts leave the feeds behind this screen too. Muting from here does not: the profile still shows them.
-        if (on) app.emit(PostChange.Hidden(handle))
-        app.say(if (on) "Blocked @$handle" else "Unblocked @$handle")
+        if (on) emit(PostChange.Hidden(handle))
+        say(if (on) "Blocked @$handle" else "Unblocked @$handle")
     }
 }
 
@@ -254,8 +307,12 @@ private fun Header(profile: Profile, viewModel: ProfileViewModel) {
                 when {
                     profile.isSelf -> SecondaryButton("Edit profile", { app.navigator.push(Route.EditProfile) })
                     profile.viewerBlocks -> {}
-                    profile.viewerFollows -> SecondaryButton("Following", { viewModel.toggleFollow() })
-                    else -> PrimaryButton("Follow", { app.requireMember { viewModel.toggleFollow() } })
+                    else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // The bell (ADR 0047), just before Following, only where it is offered.
+                        profile.viewerBell?.let { on -> BellButton(profile.handle, on, viewModel::toggleBell) }
+                        if (profile.viewerFollows) SecondaryButton("Following", { viewModel.toggleFollow() })
+                        else PrimaryButton("Follow", { app.requireMember { viewModel.toggleFollow() } })
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -303,6 +360,33 @@ private fun Header(profile: Profile, viewModel: ProfileViewModel) {
                 Text("You muted @${profile.handle}.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
             }
         }
+    }
+}
+
+/**
+ * The bell on a profile, as on the web: a bell with a plus while it is off, and a
+ * ringing bell in the accent colour, pressed, while it is on.
+ */
+@Composable
+private fun BellButton(handle: String, on: Boolean, onToggle: () -> Unit) {
+    val colors = HeyNaija.colors
+    Box(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .clip(Radii.control)
+            .border(1.dp, colors.line, Radii.control)
+            .toggleable(on, role = Role.Checkbox) { onToggle() }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (on) Icons.BellRing else Icons.BellPlus,
+            if (on) "Bell on: you are told about each new post from @$handle. Turn it off"
+            else "Turn on the bell to be told about each new post from @$handle",
+            Modifier.size(18.dp),
+            tint = if (on) colors.accentStrong else colors.muted,
+        )
     }
 }
 

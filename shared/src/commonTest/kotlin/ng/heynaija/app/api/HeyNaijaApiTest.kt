@@ -317,6 +317,60 @@ class HeyNaijaApiTest {
     }
 
     @Test
+    fun aProfileSaysWhetherTheBellIsOnOrOffered() = runTest {
+        fun profileJson(handle: String, bell: String) = """
+            { "id": "m-$handle", "handle": "$handle", "displayName": null, "bio": "", "avatar": null,
+              "joinedAt": "2026-11-01T09:00:00.000Z", "postCount": 0, "followerCount": 0, "followingCount": 0,
+              "isSelf": false, "viewerFollows": true, "viewerBlocks": false, "viewerMutes": false,
+              "identityBadge": false, "founderBadge": false$bell }
+        """.trimIndent()
+        val server = FakeServer(token = "t") { request ->
+            HttpStatusCode.OK to when (val handle = request.url.encodedPath.substringAfterLast('/')) {
+                "ada" -> profileJson(handle, ", \"viewerBell\": true")
+                "bayo" -> profileJson(handle, ", \"viewerBell\": false")
+                // Not offered: a minor who does not follow the member, say.
+                "chidi" -> profileJson(handle, ", \"viewerBell\": null")
+                // An older server sends no `viewerBell` at all, and shows no bell.
+                else -> profileJson(handle, "")
+            }
+        }
+
+        assertEquals(true, server.api.profile("ada").viewerBell)
+        assertEquals(false, server.api.profile("bayo").viewerBell)
+        assertNull(server.api.profile("chidi").viewerBell)
+        assertNull(server.api.profile("dayo").viewerBell)
+    }
+
+    @Test
+    fun theBellIsTurnedOnWithPutAndOffWithDelete() = runTest {
+        val server = FakeServer(token = "t") { HttpStatusCode.NoContent to "" }
+
+        server.api.setBell("ada", true)
+        server.api.setBell("ada", false)
+
+        assertEquals(listOf(HttpMethod.Put, HttpMethod.Delete), server.requests.map { it.method })
+        assertEquals(listOf("/api/v1/members/ada/bell", "/api/v1/members/ada/bell"), server.requests.map { it.url.encodedPath })
+        assertEquals("Bearer t", server.requests.first().headers["Authorization"])
+    }
+
+    @Test
+    fun aRefusedBellCarriesTheApisCode() = runTest {
+        for (code in listOf("not_following", "unavailable")) {
+            val server = FakeServer(token = "t") { HttpStatusCode.Forbidden to """{"code":"$code","message":"the bell is not available on this profile"}""" }
+
+            val e = assertFailsWith<ApiException> { server.api.setBell("ada", true) }
+
+            assertEquals(403, e.status)
+            assertEquals(code, e.code)
+        }
+    }
+
+    @Test
+    fun settingsOfferTheBellsSwitchInTheWebsWords() {
+        assertEquals("Someone whose bell you turned on makes a new post", NOTIFICATION_KINDS.toMap()["new_post"])
+    }
+
+    @Test
     fun readsAPageOfAProfilesFollowers() = runTest {
         val server = FakeServer(token = "t") {
             HttpStatusCode.OK to """

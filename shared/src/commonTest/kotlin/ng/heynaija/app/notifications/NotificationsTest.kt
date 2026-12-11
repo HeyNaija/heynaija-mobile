@@ -2,8 +2,13 @@ package ng.heynaija.app.notifications
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import ng.heynaija.app.api.MemberSummary
 import ng.heynaija.app.api.Notification
 import ng.heynaija.app.api.NotificationPage
+import ng.heynaija.app.api.NotificationPost
+import ng.heynaija.app.nav.Route
+import ng.heynaija.app.ui.Icons
 
 class NotificationsTest {
     private fun n(id: String, read: Boolean = false) = Notification(id = id, kind = "like", createdAt = "2026-11-10T12:00:00Z", read = read)
@@ -55,6 +60,22 @@ class NotificationsTest {
         val before = shown(n("b"), n("c"), n("d"), n("e"), n("f"), cursor = "after-f")
         val after = withNewest(before, NotificationPage(listOf(n("a"), n("b", true), n("c", true), n("e", true)), cursor = "after-e"))
         assertEquals(listOf("a", "b", "c", "e", "f"), after.items.map { it.id })
+    }
+
+    @Test
+    fun aBellsNewPostReadsAsPostedAndOpensThePost() {
+        val n = Notification(
+            id = "n1",
+            kind = "new_post",
+            createdAt = "2026-12-11T12:00:00Z",
+            actor = MemberSummary(handle = "ada", displayName = "Ada"),
+            post = NotificationPost(id = "p1", excerpt = "Jollof is ready"),
+        )
+
+        assertEquals(Icons.Bell to "posted", describe(n))
+        assertEquals(Route.Thread("p1"), target(n))
+        assertEquals("View post", destination(n))
+        assertTrue("new_post" in EXCERPT_KINDS)
     }
 
     @Test

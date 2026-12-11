@@ -35,6 +35,10 @@ What the apps do now, what comes next, and what the backend
   profile open the lists, with X's tabs (Followers you know, Followers,
   Following), a Follow button on each row, and more people as you scroll. For
   members only: a visitor signs in first.
+- **The bell on profiles** (ADR 0047 in the web repository): beside **Following**
+  on the profile of someone the member follows. While it is on, each of their new
+  posts and quotes is a notification and a push, "@ada posted". Settings →
+  Notifications can turn these off.
 - **Automated accounts** (The Arbiter for HeyNaija Games, ADR 0028 in the web
   repository, and Keke): the official tick, a green shield (not the identity
   tick), beside the name on their posts and replies and on their profile, which

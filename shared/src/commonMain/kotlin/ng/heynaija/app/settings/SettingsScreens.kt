@@ -339,7 +339,8 @@ fun SensitiveSettingsScreen() {
 private fun Toggle(label: String, on: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
     val colors = HeyNaija.colors
     MenuRow(label, detail = detail, trailing = {
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentInk))
+        // A gap, so a label that runs to two lines does not touch the switch.
+        Switch(on, onChange, Modifier.padding(start = 12.dp), colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentInk))
     }) { onChange(!on) }
 }
 
