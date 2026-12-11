@@ -389,6 +389,58 @@ data class MemberSummary(
     val founder: Boolean = false,
 )
 
+/**
+ * The lists of people on a profile (ADR 0046 in the web repository), in the order of
+ * their tabs. [api] ends the API's route, [page] ends the web page's address
+ * (`/u/<handle>/<page>`), and [tab] is the tab's name, as X's.
+ */
+enum class FollowList(val api: String, val page: String, val tab: String) {
+    /** The member's followers whom the viewer follows too. Only on someone else's profile. */
+    Known("followers/known", "followers-you-know", "Followers you know"),
+    Followers("followers", "followers", "Followers"),
+    Following("following", "following", "Following"),
+}
+
+/** One person in a list on a profile, and how they and the viewer relate. */
+@Serializable
+data class FollowListMember(
+    val handle: String,
+    val displayName: String? = null,
+    /** Avatar path without the size suffix; see [mediaUrl]. */
+    val avatar: String? = null,
+    val founder: Boolean = false,
+    val bio: String = "",
+    val identityBadge: Boolean = false,
+    /** One of HeyNaija's automated accounts (The Arbiter, Keke). */
+    val automatedBadge: Boolean = false,
+    /** They follow the viewer. */
+    val followsYou: Boolean = false,
+    /** The viewer follows them. */
+    val viewerFollows: Boolean = false,
+    /** The viewer's own row, which has no Follow button. */
+    val isSelf: Boolean = false,
+)
+
+/** A page of a list on a profile, newest follow first; `cursor` asks for the next one, and is null at the end. */
+@Serializable
+data class FollowListPage(val members: List<FollowListMember> = emptyList(), val cursor: String? = null)
+
+/** Why the API hides a list on a profile from the viewer (403), by the API's code. */
+enum class ListHidden(val code: String) {
+    /** The viewer blocked this member. */
+    Blocked("blocked"),
+    /** A minor's lists, which only that minor sees. */
+    OnlyTheirs("lists_hidden"),
+}
+
+/** What a list on a profile answers: a page of people, a list hidden from the viewer, or no such member. */
+sealed interface FollowListAnswer {
+    data class Shown(val page: FollowListPage) : FollowListAnswer
+    data class Hidden(val why: ListHidden) : FollowListAnswer
+    /** 404: there is no such member for this viewer (unknown, or they blocked the viewer). */
+    data object Missing : FollowListAnswer
+}
+
 /** Members offered while typing an @mention, people the member follows first. */
 @Serializable
 data class MentionPage(val members: List<MemberSummary> = emptyList(), val cursor: String? = null)

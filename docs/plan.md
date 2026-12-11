@@ -31,6 +31,10 @@ What the apps do now, what comes next, and what the backend
 - **Feeds:** Discover, Latest and Following, as on the web; profiles (posts,
   replies, media, pinned post), communities (join, leave, rules, pinned post),
   hashtags and bookmarks.
+- **Followers and following** (ADR 0046 in the web repository): the counts on a
+  profile open the lists, with X's tabs (Followers you know, Followers,
+  Following), a Follow button on each row, and more people as you scroll. For
+  members only: a visitor signs in first.
 - **Automated accounts** (The Arbiter for HeyNaija Games, ADR 0028 in the web
   repository, and Keke): the official tick, a green shield (not the identity
   tick), beside the name on their posts and replies and on their profile, which

@@ -39,6 +39,9 @@ import kotlinx.serialization.json.put
 /** Posts per page; the API allows 1 to 100 and defaults to 30. */
 const val PAGE_SIZE = 20
 
+/** People per page in a profile's lists, as on the web (ADR 0046 in the web repository). */
+const val PEOPLE_PAGE_SIZE = 30
+
 /**
  * The API said no. [status] is the HTTP status, [code] the API's own name for
  * the refusal where it gives one (`reply_not_allowed`, `reauth_required`, ...),
@@ -296,6 +299,24 @@ class HeyNaijaApi(
     suspend fun profile(handle: String): Profile = get("/members/${seg(handle)}")
 
     suspend fun setFollow(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/follow") }
+
+    /**
+     * A page of one of the lists on a profile (ADR 0046 in the web repository), newest
+     * follow first. Needs a session. [FollowListAnswer.Hidden] when the viewer blocked
+     * the member, or the list is a minor's; [FollowListAnswer.Missing] when there is no
+     * such member for the viewer. Anything else the API refuses is an [ApiException].
+     */
+    suspend fun followList(handle: String, list: FollowList, cursor: String? = null): FollowListAnswer =
+        try {
+            FollowListAnswer.Shown(get<FollowListPage>("/members/${seg(handle)}/${list.api}") { page(cursor, PEOPLE_PAGE_SIZE) })
+        } catch (e: ApiException) {
+            val hidden = ListHidden.entries.firstOrNull { it.code == e.code }
+            when {
+                e.status == 404 -> FollowListAnswer.Missing
+                e.status == 403 && hidden != null -> FollowListAnswer.Hidden(hidden)
+                else -> throw e
+            }
+        }
 
     suspend fun setBlock(handle: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/members/${seg(handle)}/block") }
 
