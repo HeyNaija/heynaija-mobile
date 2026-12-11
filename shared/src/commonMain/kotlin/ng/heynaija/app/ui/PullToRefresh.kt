@@ -282,11 +282,19 @@ internal class PullRefreshState(
         stop()
         dragging = true
         val travel = PullMath.travelFor(offset, held, gap, limit)
-        val next = (travel + delta).coerceAtLeast(0f)
+        if (travel + delta <= 0f) {
+            // Pushed all the way back: the pull gives up what it had, and the list scrolls on with the rest.
+            offset = 0f
+            return -travel
+        }
         val before = offset
-        offset = PullMath.offsetFor(next, held, gap, limit)
+        offset = PullMath.offsetFor(travel + delta, held, gap, limit)
         if (!held && before < threshold && offset >= threshold) onThreshold()
-        return next - travel
+        // All of it, to the last bit. Working it out as (travel + delta) - travel can come out a
+        // rounding crumb short, and that crumb went on to the platform's edge effect. On iPhone the
+        // bounce, once it holds anything at the top, takes every later pull for itself: the bar
+        // stopped growing, the cards moved on without it, and nothing refreshed.
+        return delta
     }
 
     /** A fling moved [delta] pixels up while the list was moved down: it goes back up one for one. */
@@ -407,13 +415,15 @@ private data class TopEdgeFactory(val inner: OverscrollFactory) : OverscrollFact
 }
 
 /**
- * The platform's edge effect, kept off the top edge. A drag's leftover at the top is already the
- * pull's. A fling's leftover is hidden from the effect, so it neither bounces nor stretches there,
- * but is still reported as not used, so the list's fling stops at the top; [PullConnection] then
- * bounces the list with the speed left over.
+ * The platform's edge effect, kept off the top edge. Nothing left over at the top reaches it, from
+ * a drag or a fling, so it neither bounces nor stretches there. What is left is still reported as
+ * not used, so the list's fling stops at the top; [PullConnection] then bounces the list with the
+ * speed left over. A drag's leftover at the top is the pull's, so normally there is none.
  *
  * This matters because the effect, once moved at the top, takes every drag down until it has
- * settled (both platforms do). A pull started then moved the cards and never refreshed.
+ * settled. On iPhone it also makes the list catch the next touch at once while it springs back, so
+ * a swipe sideways to the next tab moved the list instead. A pull started then moved the cards and
+ * never refreshed.
  */
 internal class TopEdge(private val inner: OverscrollEffect) : OverscrollEffect {
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
@@ -421,7 +431,7 @@ internal class TopEdge(private val inner: OverscrollEffect) : OverscrollEffect {
         val used = inner.applyToScroll(delta, source) { available ->
             val scrolled = performScroll(available)
             val left = available.y - scrolled.y
-            if (left > 0f && source != NestedScrollSource.UserInput) {
+            if (left > 0f) {
                 hidden += left
                 scrolled + Offset(0f, left)
             } else {
