@@ -751,13 +751,15 @@ class HeyNaijaApi(
      * answers at once with anything newer, else when a question appears or closes, waiting at
      * most 25 seconds. [has] is the open question whose text is on screen ("" for none): a
      * question opening is not a new version, so without it a request that reaches the server
-     * just after one opened would wait until it closed.
+     * just after one opened would wait until it closed. [lobby] is the waiting room's
+     * [TriviaLobby.stamp] on screen, if one is: a newer waiting room also answers at once.
+     * Each of these requests also counts the member as waiting, before the round starts.
      *
      * The round screen gives up sooner on a late reply (TriviaWait.kt). These limits are only a
      * backstop above the server's 25 seconds. The socket limit is set on purpose: OkHttp's own
      * default of 10 seconds cut every wait short on Android.
      */
-    suspend fun triviaRound(id: String, after: Long? = null, has: String? = null): TriviaRound = get("/games/trivia/rounds/${seg(id)}") {
+    suspend fun triviaRound(id: String, after: Long? = null, has: String? = null, lobby: Int? = null): TriviaRound = get("/games/trivia/rounds/${seg(id)}") {
         if (after != null) {
             parameter("after", after)
             if (has != null) parameter("has", has)
@@ -766,7 +768,14 @@ class HeyNaijaApi(
                 socketTimeoutMillis = 35_000
             }
         }
+        if (lobby != null) parameter("lobby", lobby)
     }
+
+    /**
+     * Leaves the round's waiting room at once, so the others see it now rather than when this
+     * phone stops asking (about 40 seconds). No body: the API refuses a JSON type with none.
+     */
+    suspend fun triviaLeave(id: String) { send("POST", "/games/trivia/rounds/${seg(id)}/leave") }
 
     /** One final answer: [choice] (a [TriviaChoice.id]) or [text]. The answer's time since the question appeared. */
     suspend fun triviaAnswer(round: String, question: String, choice: Int? = null, text: String? = null): TriviaAnswered =

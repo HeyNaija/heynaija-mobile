@@ -340,12 +340,8 @@ class TriviaRoundViewModel(private val app: AppState, private val id: String) : 
 
     private fun take(next: TriviaRound) {
         val offset = (millisOf(next.serverTime) ?: nowMillis()) - nowMillis()
-        _state.update {
-            val have = it.round
-            // An answer sent is kept until the server's view has it too.
-            val keep = have != null && next.version == have.version && next.current?.prompt == have.current?.prompt
-            it.copy(round = if (keep) have else next, offsetMs = offset, failed = false)
-        }
+        // An answer sent is kept until the server's view has it too; a newer waiting room is taken all the same (TriviaLobby.kt).
+        _state.update { it.copy(round = nextRound(it.round, next), offsetMs = offset, failed = false) }
     }
 
     /** Asks for each change, as long as the screen is showing and the round goes on. */
@@ -381,7 +377,12 @@ class TriviaRoundViewModel(private val app: AppState, private val id: String) : 
                     if (due) askedAt = nowMillis()
                     val limit = have?.let { waitLimit(it, nowMillis() + _state.value.offsetMs, cuts) } ?: HOLD_MS
                     val next = withTimeoutOrNull(limit) {
-                        app.api.triviaRound(id, after = if (due) -1 else have?.version ?: -1, has = c?.takeIf { it.prompt != null }?.id ?: "")
+                        app.api.triviaRound(
+                            id,
+                            after = if (due) -1 else have?.version ?: -1,
+                            has = c?.takeIf { it.prompt != null }?.id ?: "",
+                            lobby = have?.lobby?.stamp,
+                        )
                     }
                     if (next == null) {
                         // The reply is late, so it was lost on the way (patchy data drops them): ask again now.
@@ -414,6 +415,20 @@ class TriviaRoundViewModel(private val app: AppState, private val id: String) : 
     fun stop() {
         following?.cancel()
         following = null
+    }
+
+    /**
+     * The screen is gone for good (Back, or its tab gone back to the top): a player still in the
+     * waiting room leaves it now, so the others see it at once rather than in about 40 seconds.
+     * Not when the app goes to the background: the screen only stops asking, and carries on when
+     * it is back. [viewModelScope] is over by now, so the app's own scope sends it; a failure
+     * only means the server drops them in 40 seconds.
+     */
+    override fun onCleared() {
+        val round = _state.value.round ?: return
+        if (round.status == "scheduled" && round.you.canAnswer) {
+            app.scope.launch { runCatching { app.api.triviaLeave(id) } }
+        }
     }
 
     fun retry() {
@@ -583,6 +598,8 @@ private fun RoundPage(round: TriviaRound, state: TriviaRoundState, viewModel: Tr
                 }
             }
         }
+        val lobby = round.lobby
+        if (round.status == "scheduled" && lobby != null) item(key = "lobby") { WaitingRoom(lobby) }
         val last = round.last
         if (last != null && !open) item(key = "reveal-${last.id}") { RevealCard(last, round.questions, round.you.canAnswer) }
         if (round.status != "scheduled" && round.status != "draft" && round.status != "cancelled") {

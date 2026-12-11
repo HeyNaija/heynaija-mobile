@@ -470,6 +470,21 @@ data class TriviaStanding(
 @Serializable
 data class TriviaYou(val host: Boolean = false, val canAnswer: Boolean = true, val points: Int = 0)
 
+/** Someone in a round's waiting room; [you] marks the viewer. */
+@Serializable
+data class TriviaLobbyPerson(val handle: String, val displayName: String? = null, val avatar: String? = null, val you: Boolean = false) {
+    val name get() = displayName ?: "@$handle"
+}
+
+/**
+ * A round's waiting room before its first question. [stamp] moves on with each change; the
+ * round screen sends it back as `lobby`, so a newer one answers at once. [waiting] counts
+ * everyone the viewer may see, themselves included when they play (hosts never are);
+ * [people] is the first 12 of them: the viewer, then the newest arrivals.
+ */
+@Serializable
+data class TriviaLobby(val stamp: Int = 0, val waiting: Int = 0, val people: List<TriviaLobbyPerson> = emptyList())
+
 /** A round as a player sees it. [version] goes up with every change; [serverTime] is the API's clock. */
 @Serializable
 data class TriviaRound(
@@ -491,6 +506,8 @@ data class TriviaRound(
     val standings: List<TriviaStanding> = emptyList(),
     val yourStanding: TriviaStanding? = null,
     val final: Boolean = false,
+    /** Who is waiting to play, while the round is 'scheduled' only (older servers leave it out). */
+    val lobby: TriviaLobby? = null,
 ) {
     val over get() = status == "published" || status == "cancelled"
 }
