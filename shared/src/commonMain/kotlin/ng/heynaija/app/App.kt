@@ -106,6 +106,7 @@ import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.platform.SystemTheme
 import ng.heynaija.app.platform.configurePlatformDecoders
 import ng.heynaija.app.profile.EditProfileScreen
+import ng.heynaija.app.profile.FollowListsScreen
 import ng.heynaija.app.profile.MeScreen
 import ng.heynaija.app.profile.ProfileScreen
 import ng.heynaija.app.report.ReportConcernScreen
@@ -268,6 +269,7 @@ private fun Screen(entry: Entry) {
         Route.Me -> MeScreen()
         is Route.Thread -> ThreadScreen(route.id, route.post, route.gist)
         is Route.Profile -> ProfileScreen(route.handle)
+        is Route.Follows -> FollowListsScreen(route.handle, route.list, route.name)
         is Route.Community -> CommunityScreen(route.slug)
         is Route.Hashtag -> HashtagScreen(route.tag)
         Route.Bookmarks -> BookmarksScreen()

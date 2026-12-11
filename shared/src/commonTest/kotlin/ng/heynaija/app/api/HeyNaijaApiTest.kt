@@ -369,4 +369,67 @@ class HeyNaijaApiTest {
     fun settingsOfferTheBellsSwitchInTheWebsWords() {
         assertEquals("Someone whose bell you turned on makes a new post", NOTIFICATION_KINDS.toMap()["new_post"])
     }
+
+    @Test
+    fun readsAPageOfAProfilesFollowers() = runTest {
+        val server = FakeServer(token = "t") {
+            HttpStatusCode.OK to """
+                { "members": [
+                    { "handle": "bayo", "displayName": "Bayo Ade", "avatar": "avatars/m2/1", "founder": true, "bio": "Lagos to the world",
+                      "identityBadge": true, "automatedBadge": false, "followsYou": true, "viewerFollows": false, "isSelf": false, "since": "2026-12-01" },
+                    { "handle": "ada", "displayName": null, "avatar": null, "founder": false, "bio": "",
+                      "identityBadge": false, "automatedBadge": false, "followsYou": false, "viewerFollows": false, "isSelf": true }
+                  ], "cursor": "c2" }
+            """.trimIndent()
+        }
+
+        val answer = server.api.followList("tunde", FollowList.Followers, cursor = "c1")
+
+        val request = server.requests.single()
+        assertEquals("https://test.heynaija.ng/api/v1/members/tunde/followers", request.url.toString().substringBefore('?'))
+        assertEquals("30", request.url.parameters["limit"])
+        assertEquals("c1", request.url.parameters["cursor"])
+        val page = (answer as FollowListAnswer.Shown).page
+        assertEquals("c2", page.cursor)
+        val (bayo, ada) = page.members
+        assertEquals(FollowListMember("bayo", "Bayo Ade", "avatars/m2/1", founder = true, bio = "Lagos to the world", identityBadge = true, followsYou = true), bayo)
+        assertNull(ada.displayName)
+        assertTrue(ada.isSelf)
+    }
+
+    @Test
+    fun eachListHasItsOwnRouteAndAnOlderRowStillReads() = runTest {
+        val server = FakeServer(token = "t") { HttpStatusCode.OK to """{ "members": [{ "handle": "bayo" }], "cursor": null }""" }
+
+        val known = server.api.followList("tunde", FollowList.Known) as FollowListAnswer.Shown
+        server.api.followList("tunde", FollowList.Following)
+
+        assertEquals(
+            listOf("/api/v1/members/tunde/followers/known", "/api/v1/members/tunde/following"),
+            server.requests.map { it.url.encodedPath },
+        )
+        assertNull(server.requests.first().url.parameters["cursor"])
+        assertEquals(FollowListMember("bayo"), known.page.members.single())
+        assertNull(known.page.cursor)
+    }
+
+    @Test
+    fun aHiddenListOrAMissingMemberIsAnAnswerNotAFailure() = runTest {
+        val server = FakeServer(token = "t") { request ->
+            when (request.url.encodedPath.split('/')[4]) {
+                "blocked" -> HttpStatusCode.Forbidden to """{"code":"blocked","message":"you blocked this member"}"""
+                "minor" -> HttpStatusCode.Forbidden to """{"code":"lists_hidden","message":"only this member can see their lists"}"""
+                "gone" -> HttpStatusCode.NotFound to """{"statusCode":404,"message":"Not Found"}"""
+                "other" -> HttpStatusCode.Forbidden to """{"code":"suspended","message":"Your account is suspended"}"""
+                else -> HttpStatusCode.TooManyRequests to """{"statusCode":429,"message":"Too many requests"}"""
+            }
+        }
+
+        assertEquals(FollowListAnswer.Hidden(ListHidden.Blocked), server.api.followList("blocked", FollowList.Followers))
+        assertEquals(FollowListAnswer.Hidden(ListHidden.OnlyTheirs), server.api.followList("minor", FollowList.Following))
+        assertEquals(FollowListAnswer.Missing, server.api.followList("gone", FollowList.Known))
+        // Any other refusal is one, as everywhere else.
+        assertEquals(403, assertFailsWith<ApiException> { server.api.followList("other", FollowList.Followers) }.status)
+        assertEquals(429, assertFailsWith<ApiException> { server.api.followList("busy", FollowList.Followers) }.status)
+    }
 }

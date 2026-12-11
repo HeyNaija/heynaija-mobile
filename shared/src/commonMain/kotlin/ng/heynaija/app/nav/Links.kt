@@ -5,6 +5,7 @@ import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import ng.heynaija.app.api.FollowList
 import ng.heynaija.app.games.chess.LICHESS_RETURN_HOST
 import ng.heynaija.app.games.chess.LICHESS_RETURN_SCHEME
 
@@ -119,6 +120,9 @@ fun routeOf(link: String, web: String): Route? =
 /** Exactly a post's, a Gist's or a Games round's ID. */
 private val ID = Regex("^[0-9a-fA-F-]{36}$")
 
+/** A member's handle, as a profile's address has it. */
+private val HANDLE = Regex("^[A-Za-z0-9_]{1,20}$")
+
 private fun screenOf(parts: List<String>, query: Map<String, String>): Route? = when {
     parts.isEmpty() -> Route.Home
     parts == listOf("notifications") -> Route.Notifications
@@ -131,7 +135,10 @@ private fun screenOf(parts: List<String>, query: Map<String, String>): Route? = 
     // A reply in a Gist opens as the conversation in focus (?reply=), as on the web.
     parts.size == 2 && parts[0] == "gists" && ID.matches(parts[1]) ->
         query["reply"]?.takeIf { ID.matches(it) }?.let { Route.Thread(it, gist = parts[1]) } ?: Route.Gist(parts[1])
-    parts.size == 2 && parts[0] == "u" && Regex("^[A-Za-z0-9_]{1,20}$").matches(parts[1]) -> Route.Profile(parts[1].lowercase())
+    parts.size == 2 && parts[0] == "u" && HANDLE.matches(parts[1]) -> Route.Profile(parts[1].lowercase())
+    // A profile's followers, following, and followers you know (ADR 0046 in the web repository).
+    parts.size == 3 && parts[0] == "u" && HANDLE.matches(parts[1]) ->
+        FollowList.entries.firstOrNull { it.page == parts[2] }?.let { Route.Follows(parts[1].lowercase(), it) }
     parts.size == 2 && parts[0] == "c" && Regex("^[a-z0-9]+(-[a-z0-9]+)*$").matches(parts[1]) -> Route.Community(parts[1])
     parts.firstOrNull() == "games" -> gamesRoute(parts.drop(1), query)
     else -> null
@@ -187,8 +194,8 @@ val Route.gamesLink: Boolean
 /**
  * Screens only a member can use. Someone signed out who opens a link to one signs
  * in first, then the screen opens. Posts, profiles, communities, Gists and search
- * show to anyone, as on the web.
+ * show to anyone, as on the web; a profile's lists of people do not, as on X.
  */
 val Route.needsAccount: Boolean
     get() = gamesLink || this is Route.Notifications || this is Route.Bookmarks || this is Route.DeleteAccount ||
-        this is Route.EditProfile || this is Route.NotificationSettings || this is Route.SensitiveSettings
+        this is Route.EditProfile || this is Route.NotificationSettings || this is Route.SensitiveSettings || this is Route.Follows

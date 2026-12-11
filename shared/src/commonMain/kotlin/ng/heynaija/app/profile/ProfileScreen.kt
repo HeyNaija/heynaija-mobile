@@ -58,6 +58,7 @@ import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
 import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.FollowList
 import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.Profile
 import ng.heynaija.app.launchCatching
@@ -346,11 +347,12 @@ private fun Header(profile: Profile, viewModel: ProfileViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Text(joined(Instant.parse(profile.joinedAt)), style = MaterialTheme.typography.labelSmall, color = colors.muted)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // The follower and following counts open their lists, as on X. Their touch area is taller, so the gap above is smaller.
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Count(profile.postCount, "post")
-                Count(profile.followerCount, "follower")
-                Count(profile.followingCount, "following", plural = false)
+                Count(profile.followerCount, "follower") { app.openList(profile, FollowList.Followers) }
+                Count(profile.followingCount, "following", plural = false) { app.openList(profile, FollowList.Following) }
             }
             ChessLine(profile.handle, profile.isSelf)
             if (profile.viewerMutes) {
@@ -388,10 +390,22 @@ private fun BellButton(handle: String, on: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/**
+ * One of [profile]'s lists of people (ADR 0046 in the web repository). The lists are
+ * for members, as on X: a visitor signs in first, then the list opens.
+ */
+private fun AppState.openList(profile: Profile, list: FollowList) {
+    if (me != null) navigator.push(Route.Follows(profile.handle, list, profile.displayName))
+    else navigator.signInFirst("/u/${profile.handle}/${list.page}")
+}
+
 @Composable
-private fun Count(count: Int, word: String, plural: Boolean = true) {
+private fun Count(count: Int, word: String, plural: Boolean = true, onClick: (() -> Unit)? = null) {
     val colors = HeyNaija.colors
-    Row {
+    Row(
+        if (onClick == null) Modifier.padding(vertical = 4.dp)
+        else Modifier.clip(Radii.chip).clickable(onClickLabel = "Show the list", role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+    ) {
         Text("$count", style = MaterialTheme.typography.labelLarge, color = colors.ink)
         Spacer(Modifier.width(4.dp))
         Text(if (plural) plural(count, word).substringAfter(' ') else word, style = MaterialTheme.typography.labelSmall, color = colors.muted)

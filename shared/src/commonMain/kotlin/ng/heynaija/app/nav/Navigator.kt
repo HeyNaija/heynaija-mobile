@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import ng.heynaija.app.api.CommunityRef
+import ng.heynaija.app.api.FollowList
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.api.PostImage
@@ -28,6 +29,11 @@ sealed interface Route {
      */
     data class Thread(val id: String, val post: Post? = null, val gist: String? = null) : Route
     data class Profile(val handle: String) : Route
+    /**
+     * The people on a profile (ADR 0046 in the web repository), open on [list]'s tab.
+     * [name] is the member's own, for the bar: a link has none, and shows the handle.
+     */
+    data class Follows(val handle: String, val list: FollowList = FollowList.Followers, val name: String? = null) : Route
     data class Community(val slug: String) : Route
     data class Hashtag(val tag: String) : Route
     data object Bookmarks : Route

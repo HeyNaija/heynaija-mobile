@@ -31,6 +31,10 @@ What the apps do now, what comes next, and what the backend
 - **Feeds:** Discover, Latest and Following, as on the web; profiles (posts,
   replies, media, pinned post), communities (join, leave, rules, pinned post),
   hashtags and bookmarks.
+- **Followers and following** (ADR 0046 in the web repository): the counts on a
+  profile open the lists, with X's tabs (Followers you know, Followers,
+  Following), a Follow button on each row, and more people as you scroll. For
+  members only: a visitor signs in first.
 - **The bell on profiles** (ADR 0047 in the web repository): beside **Following**
   on the profile of someone the member follows. While it is on, each of their new
   posts and quotes is a notification and a push, "@ada posted". Settings →

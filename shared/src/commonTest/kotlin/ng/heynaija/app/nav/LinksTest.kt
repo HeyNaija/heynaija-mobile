@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import ng.heynaija.app.api.FollowList
 import ng.heynaija.app.gistLink
 
 class LinksTest {
@@ -201,6 +202,9 @@ class LinksTest {
         "/terms" to "browser",
         "/topics" to "browser",
         "/u/[handle]" to "app",
+        "/u/[handle]/followers" to "app",
+        "/u/[handle]/followers-you-know" to "app",
+        "/u/[handle]/following" to "app",
         "/verification" to "website",
         "/welcome" to "website",
         "/.well-known/apple-app-site-association" to "website",
@@ -266,6 +270,19 @@ class LinksTest {
         assertEquals("/p/$post", sitePath("https://heynaija.ng/p/$post", web, orSite = true))
         assertEquals("/rules", sitePath("https://heynaija.ng/rules", "https://heynaija.ng"))
         assertEquals("/rules", sitePath("http://heynaija.ng/rules", "https://heynaija.ng"))
+    }
+
+    @Test
+    fun aProfilesListsOfPeopleOpenTheirTab() {
+        assertEquals(Route.Follows("ada", FollowList.Followers), routeOf("$web/u/Ada/followers", web))
+        assertEquals(Route.Follows("ada", FollowList.Following), routeOf("/u/ada/following", web))
+        assertEquals(Route.Follows("ada", FollowList.Known), routeOf("$web/u/ada/followers-you-know", web))
+        // The web's next page without JavaScript: the app starts at the top and pages itself.
+        assertEquals(Route.Follows("ada", FollowList.Followers), routeOf("$web/u/ada/followers?cursor=abc", web))
+        assertEquals(LinkTarget.Browser, linkTarget("/u/ada/likes"))
+        assertEquals(LinkTarget.Browser, linkTarget("/u/not-a-handle!/followers"))
+        // As on X, the lists are for members: a visitor signs in first.
+        assertTrue(Route.Follows("ada", FollowList.Following).needsAccount)
     }
 
     @Test
