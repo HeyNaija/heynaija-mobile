@@ -105,6 +105,7 @@ import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.MenuRow
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.UploadedImage
@@ -176,6 +177,11 @@ class TriviaListViewModel(private val app: AppState) : ViewModel() {
             }
         }
     }
+
+    /** A pull: the rounds again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        _state.value = TriviaListState(app.api.triviaList())
+    }
 }
 
 /** Trivia, on one of the tabs every game has. */
@@ -202,7 +208,7 @@ fun TriviaScreen(startTab: String = "play") {
                     state.off -> Problem(GAMES_OFF, null)
                     list == null && state.failed -> Problem("Trivia could not be loaded. Check your connection and try again.", viewModel::load)
                     list == null -> Loading()
-                    else -> RoundsPage(list)
+                    else -> PullToRefresh(viewModel::reload) { RoundsPage(list) }
                 }
             }
         }

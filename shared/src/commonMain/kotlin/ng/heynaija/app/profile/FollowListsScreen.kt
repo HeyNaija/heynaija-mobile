@@ -76,6 +76,7 @@ import ng.heynaija.app.ui.NotificationsSkeletonList
 import ng.heynaija.app.ui.OfficialBadge
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
 
@@ -160,6 +161,28 @@ class FollowListsViewModel(
     fun loadMore(list: FollowList) {
         val state = _lists.value.getValue(list)
         if (state.loaded && !state.failed && state.cursor != null) loadPage(list)
+    }
+
+    /**
+     * A pull: [list]'s first page again, in place of what is shown. It throws if that
+     * fails, and what is shown stays.
+     */
+    suspend fun reload(list: FollowList) {
+        // A page on its way would land on the old list.
+        jobs[list]?.cancel()
+        try {
+            val answer = load(list, null)
+            change(list) {
+                when (answer) {
+                    is FollowListAnswer.Shown -> PeopleState(members = answer.page.members, cursor = answer.page.cursor, loaded = true)
+                    is FollowListAnswer.Hidden -> PeopleState(loaded = true, hidden = answer.why)
+                    FollowListAnswer.Missing -> PeopleState(loaded = true, missing = true)
+                }
+            }
+        } catch (e: Exception) {
+            change(list) { it.copy(loading = false) }
+            throw e
+        }
     }
 
     /** The page that failed, again: the first, or the next. */
@@ -326,7 +349,8 @@ private fun People(handle: String, isSelf: Boolean, list: FollowList, state: Peo
         state.hidden == ListHidden.OnlyTheirs -> Notice(Icons.Lock, "Only @$handle can see this list", "The number of people stays on their profile.")
         !state.loaded && state.failed -> Problem("This list could not be loaded. Check your connection and try again.", { viewModel.retry(list) })
         !state.loaded -> NotificationsSkeletonList()
-        state.members.isEmpty() -> {
+        // Someone may have followed since: a pull looks again.
+        state.members.isEmpty() -> PullToRefresh({ viewModel.reload(list) }) {
             val (title, detail) = emptyListWords(list, handle, isSelf)
             Notice(Icons.People, title, detail)
         }
@@ -347,16 +371,18 @@ private fun PeopleList(list: FollowList, state: PeopleState, viewModel: FollowLi
             .distinctUntilChanged()
             .collect { (nearEnd, _) -> if (nearEnd) viewModel.loadMore(list) }
     }
-    LazyColumn(
-        state = scroll,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(state.members, key = { it.handle }, contentType = { "person" }) { member ->
-            PersonRow(member) { viewModel.toggleFollow(member.handle) }
+    PullToRefresh({ viewModel.reload(list) }) {
+        LazyColumn(
+            state = scroll,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.members, key = { it.handle }, contentType = { "person" }) { member ->
+                PersonRow(member) { viewModel.toggleFollow(member.handle) }
+            }
+            item(key = "footer") { Footer(state) { viewModel.retry(list) } }
         }
-        item(key = "footer") { Footer(state) { viewModel.retry(list) } }
     }
 }
 

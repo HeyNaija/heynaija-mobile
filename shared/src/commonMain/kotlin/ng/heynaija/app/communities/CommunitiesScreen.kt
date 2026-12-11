@@ -67,6 +67,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.plural
@@ -135,6 +136,11 @@ class CommunitiesViewModel(private val app: AppState) : ViewModel() {
         }
     }
 
+    /** A pull: the list again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        _state.value = CommunitiesState(app.api.communities(), loaded = true)
+    }
+
     fun toggle(community: Community) = app.membership(community) { changed ->
         _state.update { s -> s.copy(communities = s.communities.map { if (it.id == changed.id) changed else it }) }
     }
@@ -150,17 +156,19 @@ fun CommunitiesScreen() {
         when {
             !state.loaded && state.failed -> Problem("Communities could not be loaded. Check your connection and try again.", viewModel::load)
             !state.loaded -> CommunitiesSkeletonList()
-            else -> LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-                item {
-                    Text(
-                        "Places for a city, a subject or a shared interest. Join the ones you care about and their posts come to your Following feed.",
-                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HeyNaija.colors.muted,
-                    )
-                }
-                items(state.communities, key = { it.id }) { community ->
-                    CommunityCard(community, onToggle = { viewModel.toggle(community) })
+            else -> PullToRefresh(viewModel::reload) {
+                LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                    item {
+                        Text(
+                            "Places for a city, a subject or a shared interest. Join the ones you care about and their posts come to your Following feed.",
+                            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HeyNaija.colors.muted,
+                        )
+                    }
+                    items(state.communities, key = { it.id }) { community ->
+                        CommunityCard(community, onToggle = { viewModel.toggle(community) })
+                    }
                 }
             }
         }
@@ -238,6 +246,20 @@ class CommunityViewModel(private val app: AppState, private val slug: String) : 
         }
     }
 
+    /** With a pull on the posts: the header's counts and words again. A failure keeps what is shown. */
+    fun refresh() {
+        viewModelScope.launch {
+            try {
+                val community = app.api.community(slug)
+                _state.update { it.copy(community = community) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The posts' own pull says when the connection is down.
+            }
+        }
+    }
+
     fun toggle() {
         val community = _state.value.community ?: return
         app.membership(community) { changed -> _state.update { it.copy(community = changed) } }
@@ -268,7 +290,7 @@ fun CommunityScreen(slug: String) {
                     }
                     // Where only an automated account starts posts, a line says so instead of the Post button.
                     val notice = botOnlyNotice(community.slug)
-                    PostList(posts, empty = "Nothing has been posted in ${community.name} yet.", bottomPadding = if (notice == null) 72.dp else 0.dp) {
+                    PostList(posts, empty = "Nothing has been posted in ${community.name} yet.", bottomPadding = if (notice == null) 72.dp else 0.dp, onRefresh = viewModel::refresh) {
                         item(key = "header") { Header(community, viewModel::toggle, viewModel::toggleAnnouncements) }
                         if (notice != null) item(key = "bot-only") { Notice(notice) }
                     }

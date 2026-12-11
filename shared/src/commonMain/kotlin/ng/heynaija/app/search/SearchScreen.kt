@@ -77,6 +77,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.LocalShimmerProgress
 import ng.heynaija.app.ui.PostCard
 import ng.heynaija.app.ui.PostCardSkeleton
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.rememberShimmerProgress
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
@@ -99,6 +100,19 @@ class SearchViewModel(private val app: AppState) : ViewModel() {
     init {
         viewModelScope.launch {
             runCatching { app.api.trendingTopics() }.onSuccess { t -> _state.update { it.copy(topics = t.topics) } }
+        }
+    }
+
+    /** A pull: the trending list again, or the same search again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() {
+        val q = _state.value.query.trim()
+        if (q.length < 2) {
+            val topics = app.api.trendingTopics().topics
+            _state.update { it.copy(topics = topics) }
+        } else {
+            val results = app.api.search(q.take(80))
+            // Words typed since the pull have a search of their own on the way.
+            _state.update { if (it.query.trim() == q) it.copy(results = results, failed = false) else it }
         }
     }
 
@@ -183,32 +197,34 @@ fun SearchScreen() {
         val results = state.results
         val shimmerProgress = rememberShimmerProgress()
         CompositionLocalProvider(LocalShimmerProgress provides shimmerProgress) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-                when {
-                    state.searching && results == null -> items(3) { PostCardSkeleton() }
-                    state.failed -> item { Empty("Search is not working right now. Try again in a moment.") }
-                    results == null -> {
-                        if (state.topics.isNotEmpty()) {
-                            item { SectionTitle("TRENDING THIS WEEK") }
-                            items(state.topics, key = { "t-${it.tag}" }) { TopicRow(it) }
-                        } else {
-                            item { Empty("Find people by name or handle, communities by subject, and posts by what they say.") }
+            PullToRefresh(viewModel::reload) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                    when {
+                        state.searching && results == null -> items(3) { PostCardSkeleton() }
+                        state.failed -> item { Empty("Search is not working right now. Try again in a moment.") }
+                        results == null -> {
+                            if (state.topics.isNotEmpty()) {
+                                item { SectionTitle("TRENDING THIS WEEK") }
+                                items(state.topics, key = { "t-${it.tag}" }) { TopicRow(it) }
+                            } else {
+                                item { Empty("Find people by name or handle, communities by subject, and posts by what they say.") }
+                            }
                         }
-                    }
-                    results.members.isEmpty() && results.communities.isEmpty() && results.posts.isEmpty() ->
-                        item { Empty("Nothing matches \"${state.query.trim()}\".") }
-                    else -> {
-                        if (results.members.isNotEmpty()) {
-                            item { SectionTitle("PEOPLE") }
-                            item { Card { Column { results.members.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(color = colors.line); MemberRow(m) } } } }
-                        }
-                        if (results.communities.isNotEmpty()) {
-                            item { SectionTitle("COMMUNITIES") }
-                            item { Card { Column { results.communities.forEachIndexed { i, c -> if (i > 0) HorizontalDivider(color = colors.line); CommunityRow(c) } } } }
-                        }
-                        if (results.posts.isNotEmpty()) {
-                            item { SectionTitle("POSTS") }
-                            items(results.posts, key = { "p-${it.id}" }) { PostCard(it, now) }
+                        results.members.isEmpty() && results.communities.isEmpty() && results.posts.isEmpty() ->
+                            item { Empty("Nothing matches \"${state.query.trim()}\".") }
+                        else -> {
+                            if (results.members.isNotEmpty()) {
+                                item { SectionTitle("PEOPLE") }
+                                item { Card { Column { results.members.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(color = colors.line); MemberRow(m) } } } }
+                            }
+                            if (results.communities.isNotEmpty()) {
+                                item { SectionTitle("COMMUNITIES") }
+                                item { Card { Column { results.communities.forEachIndexed { i, c -> if (i > 0) HorizontalDivider(color = colors.line); CommunityRow(c) } } } }
+                            }
+                            if (results.posts.isNotEmpty()) {
+                                item { SectionTitle("POSTS") }
+                                items(results.posts, key = { "p-${it.id}" }) { PostCard(it, now) }
+                            }
                         }
                     }
                 }

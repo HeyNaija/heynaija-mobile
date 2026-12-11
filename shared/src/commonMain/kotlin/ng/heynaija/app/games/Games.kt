@@ -38,6 +38,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,7 @@ import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.MenuRow
 import ng.heynaija.app.ui.Problem
+import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SectionTitle
 import ng.heynaija.app.ui.TopBar
 
@@ -195,17 +197,7 @@ class GamesHomeViewModel(private val app: AppState) : ViewModel() {
         _state.value = _state.value.copy(failed = false)
         viewModelScope.launch {
             try {
-                val games = async { app.api.games() }
-                val season = async { app.api.gameBoard("score", limit = 1) }
-                val allTime = async { app.api.gameBoard("score", period = "all", limit = 1) }
-                val now = season.await()
-                _state.value = GamesHomeState(
-                    loaded = true,
-                    games = app.gamesInApp(games.await()),
-                    season = now.period,
-                    seasonRow = now.you,
-                    allTime = allTime.await().you,
-                )
+                fetch()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -217,6 +209,23 @@ class GamesHomeViewModel(private val app: AppState) : ViewModel() {
                 }
             }
         }
+    }
+
+    /** A pull: the page again. It throws if that fails, and what is shown stays. */
+    suspend fun reload() = fetch()
+
+    private suspend fun fetch() = coroutineScope {
+        val games = async { app.api.games() }
+        val season = async { app.api.gameBoard("score", limit = 1) }
+        val allTime = async { app.api.gameBoard("score", period = "all", limit = 1) }
+        val now = season.await()
+        _state.value = GamesHomeState(
+            loaded = true,
+            games = app.gamesInApp(games.await()),
+            season = now.period,
+            seasonRow = now.you,
+            allTime = allTime.await().you,
+        )
     }
 }
 
@@ -231,31 +240,33 @@ fun GamesHomeScreen() {
             state.off -> Problem(GAMES_OFF, null)
             !state.loaded && state.failed -> Problem("Games could not be loaded. Check your connection and try again.", viewModel::load)
             !state.loaded -> Loading()
-            else -> LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
-                item {
-                    Text(
-                        "Play, climb the leaderboards and take part in competitions. Every game adds to your Game Score.",
-                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HeyNaija.colors.muted,
-                    )
-                }
-                item { ScoreCard(state) }
-                item { SectionTitle("All games", Modifier.padding(top = 4.dp)) }
-                state.games.forEach { game -> item(key = game.slug) { GameCard(game) } }
-                item {
-                    Card {
-                        Column {
-                            MenuRow("Leaderboards", icon = Icons.Trophy, detail = "Game Score and each game, this season or all time") {
-                                app.navigator.push(Route.GamesLeaderboard())
-                            }
-                            HorizontalDivider(color = HeyNaija.colors.line)
-                            MenuRow("Competitions", icon = Icons.Chess, detail = "Live, coming up and recently finished") {
-                                app.navigator.push(Route.Competitions)
-                            }
-                            HorizontalDivider(color = HeyNaija.colors.line)
-                            MenuRow("How games scoring works", icon = Icons.Info, detail = "Seasons, XP and competitions") {
-                                app.navigator.push(Route.GamesScoring)
+            else -> PullToRefresh(viewModel::reload) {
+                LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                    item {
+                        Text(
+                            "Play, climb the leaderboards and take part in competitions. Every game adds to your Game Score.",
+                            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HeyNaija.colors.muted,
+                        )
+                    }
+                    item { ScoreCard(state) }
+                    item { SectionTitle("All games", Modifier.padding(top = 4.dp)) }
+                    state.games.forEach { game -> item(key = game.slug) { GameCard(game) } }
+                    item {
+                        Card {
+                            Column {
+                                MenuRow("Leaderboards", icon = Icons.Trophy, detail = "Game Score and each game, this season or all time") {
+                                    app.navigator.push(Route.GamesLeaderboard())
+                                }
+                                HorizontalDivider(color = HeyNaija.colors.line)
+                                MenuRow("Competitions", icon = Icons.Chess, detail = "Live, coming up and recently finished") {
+                                    app.navigator.push(Route.Competitions)
+                                }
+                                HorizontalDivider(color = HeyNaija.colors.line)
+                                MenuRow("How games scoring works", icon = Icons.Info, detail = "Seasons, XP and competitions") {
+                                    app.navigator.push(Route.GamesScoring)
+                                }
                             }
                         }
                     }

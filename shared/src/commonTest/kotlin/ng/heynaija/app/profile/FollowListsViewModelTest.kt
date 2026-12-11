@@ -4,6 +4,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -178,6 +179,38 @@ class FollowListsViewModelTest {
 
         assertFalse(vm.followers.members.single().viewerFollows)
         assertEquals(listOf("You cannot follow this member."), said)
+    }
+
+    @Test
+    fun aPullLoadsTheFirstPageAgainInPlaceOfTheList() = runTest {
+        var pulled = false
+        val vm = viewModel { _, cursor ->
+            when {
+                cursor != null -> shown("dayo")
+                pulled -> shown("chidi", "ada", cursor = "d2")
+                else -> shown("ada", "bayo", cursor = "c2")
+            }
+        }
+        vm.loadMore(FollowList.Followers)
+        assertEquals(listOf("ada", "bayo", "dayo"), vm.followers.members.map { it.handle })
+
+        pulled = true
+        vm.reload(FollowList.Followers)
+
+        assertEquals(listOf("chidi", "ada"), vm.followers.members.map { it.handle })
+        assertEquals("d2", vm.followers.cursor)
+    }
+
+    @Test
+    fun aPullThatFailsKeepsThePeopleShown() = runTest {
+        var offline = false
+        val vm = viewModel { _, _ -> if (offline) error("offline") else shown("ada") }
+
+        offline = true
+        assertFailsWith<IllegalStateException> { vm.reload(FollowList.Followers) }
+
+        assertEquals(listOf("ada"), vm.followers.members.map { it.handle })
+        assertFalse(vm.followers.loading)
     }
 
     @Test
