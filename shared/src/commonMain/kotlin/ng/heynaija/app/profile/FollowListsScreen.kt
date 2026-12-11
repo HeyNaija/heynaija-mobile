@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -270,15 +273,28 @@ fun FollowListsScreen(handle: String, list: FollowList, name: String?) {
     }
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val lists by viewModel.lists.collectAsStateWithLifecycle()
-    val state = lists.getValue(selected)
+    val scope = rememberCoroutineScope()
+
+    // Swiping sideways moves between the lists, as on Home; a tapped tab slides there.
+    val pager = rememberPagerState(initialPage = tabs.indexOf(selected).coerceAtLeast(0)) { tabs.size }
+    LaunchedEffect(pager, tabs) {
+        // Past halfway, the list coming in is the one shown, and it loads if it has not yet.
+        snapshotFlow { pager.currentPage }.collect { page -> tabs.getOrNull(page)?.let(viewModel::select) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(null, onBack = { app.navigator.pop() }, content = { Title(handle, name?.takeIf { it.isNotBlank() }) })
-        if (state.missing) {
+        if (lists.getValue(selected).missing) {
             Problem("There is no member called @$handle.", onRetry = null)
         } else {
-            Tabs(tabs, selected, viewModel::select)
-            People(handle, isSelf, selected, state, viewModel)
+            Tabs(tabs, tabs.getOrElse(pager.targetPage) { selected }) { tab ->
+                val page = tabs.indexOf(tab)
+                if (page >= 0) scope.launch { pager.animateScrollToPage(page) }
+            }
+            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { tabs[it].name }) { page ->
+                val list = tabs[page]
+                People(handle, isSelf, list, lists.getValue(list), viewModel)
+            }
         }
     }
 }

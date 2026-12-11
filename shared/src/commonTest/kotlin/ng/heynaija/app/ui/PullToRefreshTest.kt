@@ -270,12 +270,61 @@ class PullToRefreshTest {
         assertEquals(Offset.Zero, edge.applyToScroll(Offset(0f, 40f), NestedScrollSource.SideEffect, atTheTop))
         assertEquals(listOf(0f), platform.leftovers)
 
+        // A drag left over at the top does not reach it either.
+        assertEquals(Offset.Zero, edge.applyToScroll(Offset(0f, 40f), NestedScrollSource.UserInput, atTheTop))
+        assertEquals(listOf(0f, 0f), platform.leftovers)
+
         // At the bottom, the effect gets what is left, as before.
         edge.applyToScroll(Offset(0f, -40f), NestedScrollSource.SideEffect, atTheTop)
         edge.applyToScroll(Offset(0f, -40f), NestedScrollSource.UserInput, atTheTop)
-        assertEquals(listOf(0f, -40f, -40f), platform.leftovers)
+        assertEquals(listOf(0f, 0f, -40f, -40f), platform.leftovers)
 
         // Scrolling that the list takes passes straight through.
         assertEquals(Offset(0f, 25f), edge.applyToScroll(Offset(0f, 25f), NestedScrollSource.SideEffect) { it })
+    }
+
+    /**
+     * Like the iPhone's bounce: once it holds anything at the top, it takes every later drag down
+     * for itself, and the list underneath sees none of it.
+     */
+    private class Bounce : OverscrollEffect {
+        var held = 0f
+        override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
+            if (held > 0f && delta.y > 0f) {
+                held += delta.y
+                return delta
+            }
+            held += delta.y - performScroll(delta).y
+            return delta
+        }
+        override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
+            performFling(velocity)
+        }
+        override val isInProgress get() = held > 0f
+        override val node: DelegatableNode = object : Modifier.Node() {}
+    }
+
+    @Test
+    fun aLongPullInSmallStepsStaysThePulls() = runTest {
+        val pull = pull()
+        val bounce = Bounce()
+        val edge = TopEdge(bounce)
+        // A finger on a 120 Hz screen: hundreds of small, uneven steps. Each one the list cannot
+        // take at its top goes to the pull.
+        repeat(400) { i ->
+            val step = 0.7f + (i % 7) * 0.31f
+            edge.applyToScroll(Offset(0f, step), NestedScrollSource.UserInput) { available ->
+                val used = pull.state.drag(available.y)
+                assertEquals(available.y, used, "step $i")
+                Offset(0f, used)
+            }
+        }
+
+        assertEquals(0f, bounce.held, "the bounce was never moved")
+        assertFalse(bounce.isInProgress)
+        assertTrue(pull.state.offset > threshold)
+        pull.state.release(0f)
+        assertEquals(1, pull.refreshes)
+        springsSettle()
     }
 }
