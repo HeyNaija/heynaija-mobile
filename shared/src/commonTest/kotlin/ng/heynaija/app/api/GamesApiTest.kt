@@ -55,6 +55,37 @@ class GamesApiTest {
     }
 
     @Test
+    fun aProfileWithHiddenGamesGivesOnlyAChallenge() = runTest {
+        // Hidden from this viewer (ADR 0028, 12 December 2026): no name, no ratings, no game.
+        val hidden = FakeServer { HttpStatusCode.OK to """{ "shown": false, "canChallenge": true }""" }.api.chessMember("bayo")
+        assertNull(hidden.username)
+        assertEquals(false, hidden.shown)
+        assertEquals(true, hidden.canChallenge)
+        // An older server does not say, and showed everyone's games.
+        val older = FakeServer { HttpStatusCode.OK to """{ "username": "Bayo", "ratings": {}, "url": "https://lichess.org/@/Bayo", "canChallenge": false, "playing": null }""" }
+        assertEquals(true, older.api.chessMember("bayo").shown)
+    }
+
+    @Test
+    fun meSaysWhetherGamesShowOnTheProfile() = runTest {
+        val now = FakeServer { HttpStatusCode.OK to """{ "id": "m1", "handle": "ada", "gamesOnProfile": false }""" }
+        assertEquals(false, now.api.me().gamesOnProfile)
+        // An older server does not know the choice: the app offers no switch.
+        val older = FakeServer { HttpStatusCode.OK to """{ "id": "m1", "handle": "ada" }""" }
+        assertNull(older.api.me().gamesOnProfile)
+    }
+
+    @Test
+    fun showingGamesOnTheProfileSendsTheChoice() = runTest {
+        val server = FakeServer { HttpStatusCode.NoContent to "" }
+        server.api.setGamesOnProfile(true)
+        val request = server.requests.single()
+        assertEquals("PUT", request.method.value)
+        assertEquals("https://test.heynaija.ng/api/v1/games/on-profile", request.url.toString())
+        assertEquals("""{"show":true}""", (request.body as TextContent).text)
+    }
+
+    @Test
     fun gamesSwitchedOffIsA404() = runTest {
         val server = FakeServer { HttpStatusCode.NotFound to """{"message":"Not Found","statusCode":404}""" }
         assertEquals(404, assertFailsWith<ApiException> { server.api.games() }.status)

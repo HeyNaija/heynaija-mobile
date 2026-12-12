@@ -684,6 +684,11 @@ class HeyNaijaApi(
     /** A member's Lichess account for their profile; [ApiException] 404 if they have none, or cannot be seen. */
     suspend fun chessMember(handle: String): ChessMember = get("/games/chess/members/${seg(handle)}")
 
+    /** Whether other members see your games on your profile (ADR 0028). */
+    suspend fun setGamesOnProfile(show: Boolean) {
+        send("PUT", "/games/on-profile", buildJsonObject { put("show", show) })
+    }
+
     /** Members who have connected Lichess, matching [query]. */
     suspend fun chessCandidates(query: String): List<ChessCandidate> =
         get<ChessCandidates>("/games/chess/opponents") { parameter("q", query) }.members

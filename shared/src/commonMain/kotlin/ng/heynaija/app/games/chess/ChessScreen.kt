@@ -61,11 +61,12 @@ import ng.heynaija.app.api.LiveChessGame
 import ng.heynaija.app.api.speedName
 import ng.heynaija.app.games.Choice
 import ng.heynaija.app.games.CompetitionsList
-import ng.heynaija.app.games.GamePosts
-import ng.heynaija.app.games.GameTabRow
-import ng.heynaija.app.games.LeaderboardPanel
 import ng.heynaija.app.games.GAMES_OFF
 import ng.heynaija.app.games.GameMark
+import ng.heynaija.app.games.GamePosts
+import ng.heynaija.app.games.GameTabRow
+import ng.heynaija.app.games.GamesOnProfileSwitch
+import ng.heynaija.app.games.LeaderboardPanel
 import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.nav.Route
@@ -348,6 +349,7 @@ private fun ChessPage(overview: ChessOverview, state: ChessState, viewModel: Che
 
 @Composable
 private fun AccountCard(overview: ChessOverview, state: ChessState, viewModel: ChessViewModel) {
+    val app = LocalApp.current
     val colors = HeyNaija.colors
     val uri = LocalUriHandler.current
     val lichess = rememberLichessLink()
@@ -355,41 +357,48 @@ private fun AccountCard(overview: ChessOverview, state: ChessState, viewModel: C
     val busy = "account" in state.busy
     var confirming by remember { mutableStateOf(false) }
     Card {
-        Column(Modifier.padding(16.dp)) {
-            if (account == null) {
-                Text("Connect your Lichess account", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                Text(
-                    "Games are played on Lichess. Connect your account to challenge members and play here. HeyNaija keeps the key Lichess gives it, " +
-                        "sealed, and never shows it to anyone; disconnect to take it back.",
-                    Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.muted,
-                )
-                Spacer(Modifier.height(12.dp))
-                if (overview.linkingAvailable) {
-                    PrimaryButton("Connect Lichess", { viewModel.connect(lichess::open) }, busy = busy)
-                } else {
-                    Text("Connecting Lichess is not available here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(account.username, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        Text("on Lichess", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        Column {
+            Column(Modifier.padding(16.dp)) {
+                if (account == null) {
+                    Text("Connect your Lichess account", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                    Text(
+                        "Games are played on Lichess. Connect your account to challenge members and play here. HeyNaija keeps the key Lichess gives it, " +
+                            "sealed, and never shows it to anyone; disconnect to take it back.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (overview.linkingAvailable) {
+                        PrimaryButton("Connect Lichess", { viewModel.connect(lichess::open) }, busy = busy)
+                    } else {
+                        Text("Connecting Lichess is not available here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                     }
-                    if (account.url.isNotBlank()) {
-                        TextButton(onClick = { runCatching { uri.openUri(account.url) } }) {
-                            Text("Profile", style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.ExternalLink, null, Modifier.size(14.dp), tint = colors.accentStrong)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(account.username, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                            Text("on Lichess", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        }
+                        if (account.url.isNotBlank()) {
+                            TextButton(onClick = { runCatching { uri.openUri(account.url) } }) {
+                                Text("Profile", style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.ExternalLink, null, Modifier.size(14.dp), tint = colors.accentStrong)
+                            }
                         }
                     }
+                    RatingsGrid(account)
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton("Refresh ratings", viewModel::refresh, enabled = !busy)
+                        SecondaryButton("Disconnect", { confirming = true }, enabled = !busy, danger = true)
+                    }
                 }
-                RatingsGrid(account)
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Refresh ratings", viewModel::refresh, enabled = !busy)
-                    SecondaryButton("Disconnect", { confirming = true }, enabled = !busy, danger = true)
-                }
+            }
+            // As in Settings (ADR 0028): the row brings its own padding, so it sits outside the padded column.
+            if (account != null && app.me?.gamesOnProfile != null) {
+                HorizontalDivider(color = colors.line)
+                GamesOnProfileSwitch()
             }
         }
     }

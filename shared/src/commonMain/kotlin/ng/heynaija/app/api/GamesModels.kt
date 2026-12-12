@@ -116,14 +116,20 @@ data class ChessCandidates(val members: List<ChessCandidate> = emptyList())
 @Serializable
 data class ChessGameRef(val id: String)
 
-/** A member's Lichess account for their profile, and the game they are playing now. */
+/**
+ * A member's Lichess account for their profile, and the game they are playing now. While they keep
+ * their games off their profile (ADR 0028, 12 December 2026), `shown` is false and anyone else gets
+ * no `username`: only `canChallenge`. They always get their own.
+ */
 @Serializable
 data class ChessMember(
-    val username: String,
+    val username: String? = null,
     val ratings: Map<String, ChessRating> = emptyMap(),
     val url: String = "",
     val canChallenge: Boolean = false,
     val playing: ChessGameRef? = null,
+    /** Whether others see it; a server from before the choice does not say, and shows it to everyone. */
+    val shown: Boolean = true,
 )
 
 @Serializable

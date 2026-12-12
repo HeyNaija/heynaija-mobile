@@ -33,6 +33,11 @@ data class Me(
     val videoLimits: VideoLimits? = null,
     /** Posts marked sensitive (ADR 0020): whether they count as an adult for them, and their choices. */
     val sensitive: SensitiveSettings = SensitiveSettings(),
+    /**
+     * Whether other members see their games on their profile (ADR 0028, 12 December 2026); off until
+     * they turn it on. Null from a server from before the choice, which shows them to everyone.
+     */
+    val gamesOnProfile: Boolean? = null,
 ) {
     fun has(feature: String) = features[feature] == true
 
