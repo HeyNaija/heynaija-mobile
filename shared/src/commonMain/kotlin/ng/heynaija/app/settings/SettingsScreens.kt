@@ -50,6 +50,7 @@ import ng.heynaija.app.theme.ThemeChoice
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Confirm
 import ng.heynaija.app.ui.Field
+import ng.heynaija.app.games.GamesOnProfileSwitch
 import ng.heynaija.app.notifications.rememberPushSwitch
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
@@ -102,6 +103,11 @@ fun SettingsScreen() {
                     if (app.me?.sensitive?.adult == true) add { MenuRow("Sensitive content", Icons.Sensitive) { app.navigator.push(Route.SensitiveSettings) } }
                     add { MenuRow("Email, handle and sign-in", Icons.Mail, detail = "On the web, for now") { app.openInBrowser("$web/settings") } }
                 })
+                // Only with Games: nobody else has games to show (ADR 0028). Missing from a server that does not know the choice.
+                if (app.me?.has("games") == true && app.me?.gamesOnProfile != null) {
+                    SectionTitle("GAMES ON YOUR PROFILE")
+                    Group(listOf { GamesOnProfileSwitch() })
+                }
             }
             // As on the web's Settings, and kept on this phone only (ThemeSetting). It applies at once.
             SectionTitle("THEME")
