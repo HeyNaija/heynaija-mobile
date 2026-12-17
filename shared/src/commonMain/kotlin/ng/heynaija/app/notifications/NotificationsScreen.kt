@@ -177,6 +177,7 @@ private val REASONS = mapOf(
     "child_safety" to "child sexual abuse or exploitation",
     "illegal" to "illegal content",
     "needs_label" to "sensitive content that was not marked",
+    "false_election_info" to "false election information",
 )
 
 /** What happened, in the web's words (apps/web/app/(main)/notifications/page.tsx). */
