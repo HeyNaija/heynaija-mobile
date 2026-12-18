@@ -5,12 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.TimeZone
+import ng.heynaija.app.api.CONCERN_REASONS
 import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.MemberSummary
 import ng.heynaija.app.api.Notification
 import ng.heynaija.app.api.NotificationGist
 import ng.heynaija.app.api.NotificationPage
 import ng.heynaija.app.api.NotificationPost
+import ng.heynaija.app.api.REPORT_REASONS
 import ng.heynaija.app.gists.withWho
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.ui.Icons
@@ -135,6 +137,24 @@ class NotificationsTest {
         )
         assertEquals(NotificationGist("g1", "Jollof wars", "scheduled", "2027-01-09T18:00:00.000Z"), decoded.notifications[0].gist)
         assertNull(decoded.notifications[1].gist)
+    }
+
+    @Test
+    fun aPostRemovedUnderRuleSevenSaysWhy() {
+        val removed = Notification(id = "r1", kind = "post_removed", createdAt = "2027-01-16T12:00:00Z", detail = "false_election_info")
+        assertEquals(Icons.Shield to "A moderator removed your post for false election information.", describe(removed))
+        // A reason this app does not know yet still reads as a reason.
+        assertEquals(
+            Icons.Shield to "A moderator removed your post for breaking the community rules.",
+            describe(removed.copy(detail = "something_new")),
+        )
+    }
+
+    @Test
+    fun theReportFormListsFalseElectionInformationBeforeSomethingElse() {
+        assertEquals("False election information", REPORT_REASONS.toMap()["false_election_info"])
+        assertEquals("other", REPORT_REASONS.last().first)
+        assertTrue(CONCERN_REASONS.none { it.first == "false_election_info" })
     }
 
     @Test

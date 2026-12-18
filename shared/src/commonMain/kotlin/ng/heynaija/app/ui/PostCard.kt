@@ -88,7 +88,7 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     ) { content() }
 }
 
-/** Lines of a long post shown in a list before "Show more"; its own page shows it all. */
+/** Lines of a long post shown in a list before "Show more", which shows the rest in place; its own page shows it all. */
 private const val PREVIEW_LINES = 10
 
 /**
@@ -174,7 +174,7 @@ private fun PostSurface(
             }
             Header(post, now, focused, compact, gist)
             Column(Modifier.padding(end = 8.dp)) {
-                Body(post, focused, compact, open)
+                Body(post, focused, compact)
             }
             if (focused) FocusedMeta(post)
             Actions(post, compact, gist, toggle)
@@ -294,27 +294,23 @@ private fun Header(post: Post, now: Instant, focused: Boolean, compact: Boolean,
 }
 
 @Composable
-private fun Body(post: Post, focused: Boolean, compact: Boolean, open: () -> Unit) {
+private fun Body(post: Post, focused: Boolean, compact: Boolean) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val gap = if (compact) 8.dp else 10.dp
     if (post.text.isNotBlank()) {
+        // A long post shows its start in a list, and Show more shows the rest in the same card,
+        // as on the web and X; the member stays where they are, and it stays whole for the session.
+        val whole = focused || app.shownInFull.has(post.id)
         var cut by remember(post.id) { mutableStateOf(false) }
         PostText(
             post,
             Modifier.padding(top = gap),
             style = if (focused) MaterialTheme.typography.bodyLarge.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize * 1.07f, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.07f) else MaterialTheme.typography.bodyLarge,
-            maxLines = if (focused) Int.MAX_VALUE else PREVIEW_LINES,
+            maxLines = if (whole) Int.MAX_VALUE else PREVIEW_LINES,
             onTextLayout = { cut = it.hasVisualOverflow },
         )
-        if (cut) {
-            Text(
-                "Show more",
-                Modifier.padding(top = 4.dp).clickable(onClick = open),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accentStrong,
-            )
-        }
+        if (cut && !whole) ShowMore(post) { app.shownInFull.show(post.id) }
     }
     post.poll?.let { PollCard(post, it, Modifier.padding(top = gap)) }
     if (post.images.isNotEmpty()) {
