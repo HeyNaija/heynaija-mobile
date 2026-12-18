@@ -286,6 +286,17 @@ class HeyNaijaApiTest {
     }
 
     @Test
+    fun kekesDailyNewsIsMarkedToShowWholeInLists() = runTest {
+        val news = postJson("p1", handle = "keke").replace("\"authorFounder\": false,", "\"authorFounder\": false, \"wholeInLists\": true,")
+        // Every other post, and everything from an older server, comes without the field.
+        val server = FakeServer { HttpStatusCode.OK to pageJson(news, postJson("p2")) }
+
+        val posts = server.api.latest().posts
+
+        assertEquals(listOf(true, false), posts.map { it.wholeInLists })
+    }
+
+    @Test
     fun aThreadSaysWhichRepliesAreFromAnAutomatedAccount() = runTest {
         val keke = postJson("r1", handle = "keke").replace("\"authorFounder\": false,", "\"authorFounder\": false, \"authorAutomated\": true,")
         val server = FakeServer { HttpStatusCode.OK to """{ "ancestors": [], "post": ${postJson("p1")}, "replies": [$keke, ${postJson("r2")}], "replyCursor": null, "ancestorsTruncated": false }""" }

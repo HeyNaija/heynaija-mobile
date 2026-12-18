@@ -138,6 +138,11 @@ data class Post(
     val hiddenByHost: Boolean = false,
     /** The story it is part of (web ADR 0024): its first post with updates, or one of them. */
     val story: PostStory? = null,
+    /**
+     * Lists show it whole, with no Show more: Keke's daily news in Naija Today
+     * (web ADR 0030), five headlines read at once. Sent only when true.
+     */
+    val wholeInLists: Boolean = false,
 ) {
     /**
      * Its link card waits behind the cover too, when the card has a picture: a post
