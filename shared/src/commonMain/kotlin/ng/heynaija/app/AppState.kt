@@ -47,6 +47,7 @@ import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.platform.StoreAge
 import ng.heynaija.app.platform.storeAgeRefusal
 import ng.heynaija.app.theme.ThemeSetting
+import ng.heynaija.app.ui.ShownInFull
 import ng.heynaija.app.ui.storyDraft
 
 /** Who is using the app. [Unknown] only while the app starts. */
@@ -154,6 +155,9 @@ class AppState(val platform: Platform) {
     fun playVideo(postId: String) {
         _playing.value = postId
     }
+
+    /** The long posts opened in place with Show more: whole wherever they show, for the session. */
+    val shownInFull = ShownInFull()
 
     private val videoPlaces = mutableStateMapOf<String, VideoPlace>()
 
