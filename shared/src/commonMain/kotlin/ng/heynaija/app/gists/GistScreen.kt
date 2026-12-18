@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -141,8 +143,9 @@ fun GistScreen(id: String) {
                     Icon(Icons.Share, "Share this Gist", Modifier.size(22.dp), tint = HeyNaija.colors.muted)
                 }
             }
-            // Anyone in the room may report it, except its host (ADR 0017).
-            if (state.polling && view?.viewer?.role != "host") {
+            // Anyone in the room may report it, except its host (ADR 0017); a scheduled one, anyone who can open it.
+            val reportable = state.polling || state.phase == Phase.Scheduled
+            if (reportable && view != null && !isHostOf(view, app.me?.id)) {
                 IconButton(onClick = { app.navigator.push(Route.Report("gistId" to id, "this Gist")) }) {
                     Icon(Icons.Flag, "Report this Gist", Modifier.size(22.dp), tint = HeyNaija.colors.muted)
                 }
@@ -155,6 +158,8 @@ fun GistScreen(id: String) {
             view == null && state.phase == Phase.LoadFailed ->
                 Problem("This Gist could not be loaded. Check your connection and try again.", room::load)
             view == null -> Loading()
+            // Not started yet: no room to join, but when it starts, a reminder, and the host's Start now.
+            state.phase == Phase.Scheduled -> ScheduledGist(view, state, room, Modifier.weight(1f))
             else -> {
                 Room(view, state, room, Modifier.weight(1f))
                 if (state.polling) Controls(view, state, room)
@@ -223,12 +228,15 @@ private fun Room(view: GistView, state: GistState, room: GistRoom, modifier: Mod
 /** Live or ended, how long, the title, who hosts it, and how many listen. */
 @Composable
 private fun Head(view: GistView, state: GistState, onListeners: () -> Unit) {
-    val app = LocalApp.current
     val colors = HeyNaija.colors
     val ended = view.status == "ended" || state.phase == Phase.Ended
+    // Only a live Gist is LIVE. A scheduled one shows here only for a moment (a join it refused), before its own screen.
+    val scheduled = !ended && view.status == "scheduled"
     Card {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (scheduled) {
+                StartsLine(view.scheduledFor)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!ended) {
                     LiveDot(blink = true)
                     Spacer(Modifier.width(8.dp))
@@ -241,26 +249,8 @@ private fun Head(view: GistView, state: GistState, onListeners: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(view.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.ink)
             Spacer(Modifier.height(6.dp))
-            FlowLine {
-                Text("Hosted by ", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
-                Text(
-                    view.host.name,
-                    Modifier.clickable { app.navigator.push(Route.Profile(view.host.handle)) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.ink,
-                )
-                view.community?.let { community ->
-                    Text(" in ", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
-                    Text(
-                        community.name,
-                        Modifier.clickable { app.navigator.push(Route.Community(community.slug)) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.ink,
-                    )
-                }
-            }
-            if (!ended) {
+            HostedBy(view)
+            if (!ended && !scheduled) {
                 Spacer(Modifier.height(12.dp))
                 GistButton(
                     listenerLabel(view.listenerCount),
@@ -272,6 +262,43 @@ private fun Head(view: GistView, state: GistState, onListeners: () -> Unit) {
             }
         }
     }
+}
+
+/** "Hosted by Ada in Lagos": the name opens their profile, the community its page. */
+@Composable
+private fun HostedBy(view: GistView) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    FlowLine {
+        Text("Hosted by ", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        Text(
+            view.host.name,
+            Modifier.clickable { app.navigator.push(Route.Profile(view.host.handle)) },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.ink,
+        )
+        view.community?.let { community ->
+            Text(" in ", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            Text(
+                community.name,
+                Modifier.clickable { app.navigator.push(Route.Community(community.slug)) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+            )
+        }
+    }
+}
+
+/** "Starts Fri, 8 Jan, 7:00 pm", in the accent colour: a scheduled Gist is not live, so not the red LIVE. */
+@Composable
+private fun StartsLine(scheduledFor: String?) {
+    Text(
+        startsLine(scheduledFor),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = HeyNaija.colors.accentStrong,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -347,15 +374,134 @@ private fun PhaseCard(view: GistView, state: GistState, room: GistRoom) {
         Phase.Gone, Phase.Missing -> Section("You are no longer in this Gist") {
             GistButton("Back", home, primary = true)
         }
-        Phase.Ended -> Section("This Gist has ended") {
+        Phase.Ended -> Section(endedHeading(view)) {
             Text(
-                (if (view.peakListeners > 0) "Up to ${listenerLabel(view.peakListeners)} listened. " else "") + "Thanks for being part of it. Gists are not recorded.",
+                if (didNotTakePlace(view)) DID_NOT_TAKE_PLACE
+                else (if (view.peakListeners > 0) "Up to ${listenerLabel(view.peakListeners)} listened. " else "") + "Thanks for being part of it. Gists are not recorded.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
             )
             GistButton("Back", home, primary = true)
         }
-        Phase.Loading, Phase.LoadFailed, Phase.SignIn -> Unit
+        // Drawn by ScheduledGist, in place of the room.
+        Phase.Scheduled, Phase.Loading, Phase.LoadFailed, Phase.SignIn -> Unit
+    }
+}
+
+// ---- a scheduled Gist ------------------------------------------------------------------
+
+/**
+ * A Gist its host has not started yet, in place of the room: when it starts, its
+ * title and host, then a reminder for members, or for the host the count, Start
+ * now and Cancel Gist. Scheduling it and changing its time are done on the
+ * website. Replies show under it, as on the website. While this shows, the room
+ * looks at the Gist every 30 seconds ([SCHEDULED_POLL_MS]) and turns into the
+ * room, with Join, once it is live.
+ */
+@Composable
+private fun ScheduledGist(view: GistView, state: GistState, room: GistRoom, modifier: Modifier) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    // Ticks every 15 seconds, so Start now appears on time.
+    val now = rememberNow()
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(ListGutter),
+    ) {
+        item(key = "head") {
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    StartsLine(view.scheduledFor)
+                    Spacer(Modifier.height(10.dp))
+                    Text(view.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                    Spacer(Modifier.height(6.dp))
+                    HostedBy(view)
+                }
+            }
+        }
+        item(key = "next") {
+            if (isHostOf(view, app.me?.id)) HostSchedule(view, state, room, now) else MemberSchedule(view, room)
+        }
+        // Replies are open before it starts, as on the website: questions for the host, or who is coming.
+        if (app.me?.has("gistReplies") == true || state.replies.count > 0) replies(view, state, room, now)
+    }
+}
+
+/** A member: Remind me, and what it does. A co-host also sees the count, as the API gives it to them. */
+@Composable
+private fun MemberSchedule(view: GistView, room: GistRoom) {
+    val colors = HeyNaija.colors
+    val reminded = view.viewer.reminded
+    Section(null) {
+        ReminderToggle(reminded, room::setReminder, Modifier.fillMaxWidth())
+        Text(reminderHint(reminded), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        view.reminderCount?.let { Text(reminderCountLabel(it), style = MaterialTheme.typography.bodyMedium, color = colors.ink) }
+    }
+}
+
+/** The host: who wants a reminder, Start now from 15 minutes before, the link, and Cancel Gist. No Change time: that is on the website. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HostSchedule(view: GistView, state: GistState, room: GistRoom, now: kotlin.time.Instant) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    val share = rememberShare()
+    var confirm by remember { mutableStateOf(false) }
+    Section("Host controls") {
+        Text(reminderCountLabel(view.reminderCount ?: 0), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+        if (mayStartNow(view.scheduledFor, now)) {
+            GistButton("Start now", room::startNow, icon = Icons.Live, primary = true, enabled = !state.busy, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text(startOpensLine(view.scheduledFor), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        }
+        state.problem?.let { Notice(it, danger = true) }
+        state.hosting?.let { live ->
+            GistButton("Return to your live Gist", { app.navigator.push(Route.Gist(live)) })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GistButton("Share the link", { share(app.gistLink(view.id)) }, icon = Icons.Share)
+            GistButton("Cancel Gist", { confirm = true }, enabled = !state.busy, danger = true)
+        }
+    }
+    if (confirm) {
+        Confirm(
+            title = "Cancel this Gist?",
+            text = cancelGistText(view.reminderCount),
+            action = "Cancel Gist",
+            dismiss = "Keep it",
+            onConfirm = { confirm = false; room.cancelScheduled() },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+/**
+ * Remind me / Reminder set: a toggle, so TalkBack and VoiceOver say whether it is
+ * on. The state is in the words and the bell (ringing once set), not the colour alone.
+ */
+@Composable
+internal fun ReminderToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+    val colors = HeyNaija.colors
+    Row(
+        modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(Radii.control)
+            .background(if (on) colors.accentSoft else colors.surface)
+            .border(1.dp, if (on) colors.accent else colors.lineStrong, Radii.control)
+            .toggleable(on, role = Role.Checkbox, onValueChange = onToggle)
+            .padding(horizontal = if (small) 12.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(if (on) Icons.BellRing else Icons.Bell, null, Modifier.size(if (small) 16.dp else 20.dp), tint = if (on) colors.accentStrong else colors.ink)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (on) "Reminder set" else "Remind me",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (on) colors.accentStrong else colors.ink,
+            maxLines = 1,
+        )
     }
 }
 
@@ -953,6 +1099,50 @@ fun LiveNow(items: List<ng.heynaija.app.api.LiveGist>) {
                 ) {
                     Text(gist.title, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(liveMeta(gist), style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Coming up, on Home under Live now: scheduled Gists in the next 7 days that the
+ * member may open (`GET /v1/gists/upcoming`), soonest first. Shown only when
+ * there is one. A row opens the Gist; its toggle sets a reminder, except on the
+ * member's own Gist, which they cannot be reminded of.
+ */
+@Composable
+fun ComingUp(items: List<ng.heynaija.app.api.UpcomingGist>, onRemind: (id: String, on: Boolean) -> Unit) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    Card {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)) {
+            Text("Coming up", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Spacer(Modifier.height(6.dp))
+            for (gist in items) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(Radii.control)
+                            .clickable { app.navigator.push(Route.Gist(gist.id)) }
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(gist.title, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(upcomingLine(gist), style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (gist.host.id != app.me?.id) {
+                        Spacer(Modifier.width(8.dp))
+                        ReminderToggle(gist.reminded, { on -> onRemind(gist.id, on) }, small = true)
+                    }
                 }
             }
         }

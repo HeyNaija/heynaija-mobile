@@ -2,11 +2,16 @@ package ng.heynaija.app.notifications
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.TimeZone
+import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.MemberSummary
 import ng.heynaija.app.api.Notification
+import ng.heynaija.app.api.NotificationGist
 import ng.heynaija.app.api.NotificationPage
 import ng.heynaija.app.api.NotificationPost
+import ng.heynaija.app.gists.withWho
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.ui.Icons
 
@@ -76,6 +81,60 @@ class NotificationsTest {
         assertEquals(Route.Thread("p1"), target(n))
         assertEquals("View post", destination(n))
         assertTrue("new_post" in EXCERPT_KINDS)
+    }
+
+    private val lagos = TimeZone.of("Africa/Lagos")
+
+    private fun reminder(detail: String, status: String = "ended", actor: MemberSummary? = MemberSummary(handle = "ada", displayName = "Ada")) = Notification(
+        id = "n1",
+        kind = "gist_reminder",
+        createdAt = "2027-01-08T18:00:00Z",
+        actor = actor,
+        detail = detail,
+        gist = NotificationGist(id = "g1", title = "Jollof wars", status = status, scheduledFor = "2027-01-08T18:00:00.000Z"),
+    )
+
+    /** The sentence as the card shows it: who, then what. */
+    private fun sentence(n: Notification) = n.actor?.let { withWho(it.displayName ?: "@${it.handle}", describe(n, lagos).second) } ?: describe(n, lagos).second
+
+    @Test
+    fun aGistReminderSaysWhatHappenedToTheGist() {
+        assertEquals("Ada’s Gist has started: Jollof wars", sentence(reminder("started", status = "live")))
+        assertEquals("Ada moved their Gist to Fri, 8 Jan, 7:00 pm: Jollof wars", sentence(reminder("moved", status = "scheduled")))
+        assertEquals("Ada cancelled their Gist: Jollof wars", sentence(reminder("cancelled")))
+        assertEquals("Ada’s Gist did not take place: Jollof wars", sentence(reminder("missed")))
+        // Who is the display name, or the handle, as for every other kind.
+        assertEquals("@ada cancelled their Gist: Jollof wars", sentence(reminder("cancelled", actor = MemberSummary(handle = "ada"))))
+        // With no one to name, the sentence still stands.
+        assertEquals("The host’s Gist has started: Jollof wars", sentence(reminder("started", actor = null)))
+    }
+
+    @Test
+    fun aGistReminderOpensTheGistAndOffersToJoinOnlyWhileItIsLive() {
+        assertEquals(Route.Gist("g1"), target(reminder("started", status = "live")))
+        assertEquals("Join the Gist", destination(reminder("started", status = "live")))
+        // Started, but over by the time it is read.
+        assertEquals("View the Gist", destination(reminder("started", status = "ended")))
+        for (detail in listOf("moved", "cancelled", "missed")) {
+            assertEquals(Route.Gist("g1"), target(reminder(detail)))
+            assertEquals("View the Gist", destination(reminder(detail)))
+        }
+        assertTrue("gist_reminder" !in EXCERPT_KINDS)
+    }
+
+    @Test
+    fun aGistReminderDecodesWithItsGistAndOthersWithout() {
+        val decoded = HeyNaijaApi.json.decodeFromString(
+            NotificationPage.serializer(),
+            """{ "notifications": [
+                { "id": "n1", "kind": "gist_reminder", "createdAt": "2027-01-08T18:00:00Z", "read": false,
+                  "actor": { "handle": "ada", "displayName": "Ada", "avatar": null }, "detail": "moved",
+                  "gist": { "id": "g1", "title": "Jollof wars", "status": "scheduled", "scheduledFor": "2027-01-09T18:00:00.000Z" } },
+                { "id": "n2", "kind": "like", "createdAt": "2027-01-08T18:00:00Z", "gist": null }
+            ], "cursor": null }""",
+        )
+        assertEquals(NotificationGist("g1", "Jollof wars", "scheduled", "2027-01-09T18:00:00.000Z"), decoded.notifications[0].gist)
+        assertNull(decoded.notifications[1].gist)
     }
 
     @Test

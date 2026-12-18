@@ -35,8 +35,10 @@ import ng.heynaija.app.withAuthor
  * Where the member is with the room. [Missing]: the Gist is gone, or they may not
  * see it (removed, blocked): the API makes these the same 404. [SignIn]: signed
  * out while Gists are on (a 401), so asked to sign in first (GistSignIn).
+ * [Scheduled]: its host has not started it yet, so there is no room to join;
+ * the screen shows when it starts, a reminder, and the host's Start now.
  */
-enum class Phase { Loading, Missing, LoadFailed, SignIn, Prejoin, Connecting, Live, Reconnecting, Ended, Full, Locked, Failed, Elsewhere, Gone }
+enum class Phase { Loading, Missing, LoadFailed, SignIn, Scheduled, Prejoin, Connecting, Live, Reconnecting, Ended, Full, Locked, Failed, Elsewhere, Gone }
 
 data class GistState(
     val view: GistView? = null,
@@ -56,6 +58,10 @@ data class GistState(
     val requests: List<SpeakRequest> = emptyList(),
     /** A host action is on its way. */
     val busy: Boolean = false,
+    /** A reminder is being set or taken away. */
+    val reminderBusy: Boolean = false,
+    /** Start now was refused because the host has another Gist live: that one's ID. */
+    val hosting: String? = null,
     /** Host and co-hosts, once the list is opened. */
     val listeners: List<Person>? = null,
     val replies: Replies = Replies(),
@@ -139,16 +145,29 @@ class GistRoom internal constructor(
         scope.launch {
             var failures = 0
             var sinceReplies = 0L
+            var sinceSchedule = 0L
             while (true) {
                 val wait = nextPollDelay(failures)
                 delay(wait)
                 // The room is followed wherever the member is in the app (the bar shows it), but not with the app off screen.
                 failures = if (_state.value.polling && foreground()) (if (poll()) 0 else failures + 1) else 0
+                val scheduled = _state.value.phase == Phase.Scheduled
                 // Replies come in while people talk; there is no push, so look again now and then, while they are on screen.
                 sinceReplies += wait
                 if (shown > 0 && foreground() && sinceReplies >= LIVE_POLL_MS) {
                     sinceReplies = 0
                     loadReplies()
+                }
+                // A scheduled Gist is looked at while its screen shows, to see it start, move or end. Coming on
+                // screen is a look of its own (lookNow), so the count starts again from there.
+                if (shown > 0 && foreground() && scheduled) {
+                    sinceSchedule += wait
+                    if (sinceSchedule >= SCHEDULED_POLL_MS) {
+                        sinceSchedule = 0
+                        lookAtSchedule()
+                    }
+                } else {
+                    sinceSchedule = 0
                 }
             }
         }
@@ -179,7 +198,7 @@ class GistRoom internal constructor(
                 val view = api.gist(id)
                 lastRole = view.viewer.role
                 lastStatus = view.status
-                _state.update { it.copy(view = view, phase = if (view.status == "ended") Phase.Ended else Phase.Prejoin) }
+                _state.update { it.copy(view = view, phase = phaseFor(view.status)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -244,6 +263,12 @@ class GistRoom internal constructor(
                 JoinFailure.Full -> { setPhase(Phase.Full); return Outcome.Stop }
                 JoinFailure.Locked -> { setPhase(Phase.Locked); return Outcome.Stop }
                 JoinFailure.Ended -> { finish(); return Outcome.Stop }
+                JoinFailure.NotStarted -> {
+                    // Its host has not started it: the screen shows it as scheduled, with what the API says now.
+                    setPhase(Phase.Scheduled)
+                    lookAtSchedule()
+                    return Outcome.Stop
+                }
                 JoinFailure.Retry -> {
                     _state.update { it.copy(problem = reasonOf(e) ?: "Could not reach the Gist. Check your connection.") }
                     return Outcome.Retry
@@ -417,7 +442,13 @@ class GistRoom internal constructor(
 
     /** A fresh look, without waiting for the next poll: the room came on screen, or the app did. */
     fun lookNow() {
-        if (!_state.value.polling) return
+        val s = _state.value
+        if (s.phase == Phase.Scheduled) {
+            pollNow?.cancel()
+            pollNow = scope.launch { lookAtSchedule() }
+            return
+        }
+        if (!s.polling) return
         pollNow?.cancel()
         pollNow = scope.launch { poll() }
     }
@@ -469,6 +500,110 @@ class GistRoom internal constructor(
     private suspend fun refreshAfterAction() {
         latest.noteAction()
         poll()
+    }
+
+    // ---- a scheduled Gist ------------------------------------------------------------------
+
+    /** One look at a scheduled Gist: it may have started, moved or ended meanwhile. */
+    private suspend fun lookAtSchedule() {
+        val ticket = latest.begin()
+        val view = try {
+            api.gist(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Taken down, or no longer open to the member; anything else waits for the next look.
+            if ((e as? ApiException)?.status == 404 && _state.value.phase == Phase.Scheduled) {
+                _state.update { it.copy(view = null, phase = Phase.Missing) }
+            }
+            return
+        }
+        if (!latest.accept(ticket) || _state.value.phase != Phase.Scheduled) return
+        lastRole = view.viewer.role
+        lastStatus = view.status
+        val phase = phaseFor(view.status)
+        _state.update { it.copy(view = view, phase = phase) }
+        when (phase) {
+            Phase.Prejoin -> {
+                say("The Gist has started.")
+                loadReplies()
+            }
+            Phase.Ended -> say("${endedHeading(view)}.")
+            else -> Unit
+        }
+    }
+
+    /** Remind me, or take the reminder away. Shown at once, and put back if the API says no. */
+    fun setReminder(on: Boolean) {
+        val s = _state.value
+        if (s.reminderBusy || s.view == null) return
+        _state.update { it.copy(reminderBusy = true, view = it.view?.reminded(on)) }
+        scope.launch {
+            try {
+                api.setGistReminder(id, on)
+                // A look asked for before this may answer after it: it must not undo it.
+                latest.noteAction()
+                _state.update { it.copy(reminderBusy = false, view = it.view?.reminded(on)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                latest.noteAction()
+                _state.update { it.copy(reminderBusy = false, view = it.view?.reminded(!on)) }
+                say(reasonOf(e) ?: "That did not save. Try again.")
+                // It ended meanwhile: show that.
+                if ((e as? ApiException)?.status == 409) lookAtSchedule()
+            }
+        }
+    }
+
+    /** Host only: Start now. The room shows once it is live, with Join, as after Start a Gist. */
+    fun startNow() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, problem = null, hosting = null) }
+        scope.launch {
+            try {
+                val view = api.startScheduledGist(id)
+                latest.noteAction()
+                lastRole = view.viewer.role
+                lastStatus = view.status
+                _state.update { it.copy(busy = false, view = view, phase = phaseFor(view.status)) }
+                say("Your Gist has started. Tap Join the Gist to go in.")
+                loadReplies()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                latest.noteAction()
+                val refused = e as? ApiException
+                _state.update {
+                    it.copy(busy = false, problem = startProblem(e), hosting = refused?.takeIf { r -> r.code == "already_hosting" }?.detail("gistId"))
+                }
+                // Too early (its time may have moved on the website), or it has ended: show the Gist as it is now.
+                if (refused?.status == 409 && refused.code != "already_hosting") lookAtSchedule()
+            }
+        }
+    }
+
+    /** Host only: Cancel Gist. It ends before it starts, and those who asked for a reminder are told. */
+    fun cancelScheduled() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, problem = null, hosting = null) }
+        scope.launch {
+            try {
+                api.cancelGist(id)
+                latest.noteAction()
+                lastStatus = "ended"
+                _state.update { it.copy(busy = false, view = it.view?.copy(status = "ended", startedAt = null), phase = Phase.Ended) }
+                say("Your Gist is cancelled.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                latest.noteAction()
+                _state.update { it.copy(busy = false) }
+                say(reasonOf(e) ?: "Could not cancel the Gist. Try again.")
+                // Started or ended meanwhile: show the Gist as it is now.
+                if ((e as? ApiException)?.status == 409) lookAtSchedule()
+            }
+        }
     }
 
     // ---- the member's own controls ------------------------------------------------------
@@ -662,6 +797,16 @@ class GistRoom internal constructor(
             }
         }
     }
+}
+
+private fun GistView.reminded(on: Boolean) = copy(viewer = viewer.copy(reminded = on))
+
+/** Why Start now did not work, in the API's words where it gave them: a 503 too, when LiveKit is down. */
+internal fun startProblem(e: Exception): String {
+    val refused = e as? ApiException
+    return reasonOf(e)
+        ?: refused?.takeIf { it.code != null }?.detail("message")
+        ?: "Could not start the Gist. Try again."
 }
 
 /** How long a tap on the microphone waits for the room to allow it. The server's answer is normally there in well under a second. */

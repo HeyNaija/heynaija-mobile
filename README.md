@@ -45,7 +45,8 @@ Inside `shared/src/commonMain/kotlin/ng/heynaija/app`:
 - One folder per area: `feed/`, `thread/`, `profile/`, `communities/`,
   `search/`, `notifications/`, `compose/`, `auth/` (sign in, join, the age
   question, the welcome steps), `settings/`, `media/`, `report/`, `gists/` (Live
-  now, the room, and its rules after the web's `lib/gists.ts`).
+  now, Coming up, the room, scheduled Gists, and their rules after the web's
+  `lib/gists.ts`).
 
 Libraries: Ktor (HTTP), kotlinx.serialization (JSON), Coil (images),
 kotlinx-datetime, AndroidX Lifecycle (ViewModels), Media3 for video on
