@@ -68,7 +68,6 @@ import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
-import ng.heynaija.app.ui.AUTOMATED_ACCOUNT_LABEL
 import ng.heynaija.app.ui.Avatar
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Chip
@@ -83,6 +82,7 @@ import ng.heynaija.app.ui.ProfileSkeleton
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.joined
+import ng.heynaija.app.ui.officialAccountLabel
 import ng.heynaija.app.ui.plural
 
 data class ProfileState(val profile: Profile? = null, val failed: Boolean = false, val missing: Boolean = false)
@@ -354,7 +354,7 @@ private fun Header(profile: Profile, viewModel: ProfileViewModel) {
             if (profile.displayName != null) Text("@${profile.handle}", style = MaterialTheme.typography.labelSmall, color = colors.muted)
             if (profile.automatedBadge) {
                 Spacer(Modifier.height(8.dp))
-                Chip(AUTOMATED_ACCOUNT_LABEL)
+                Chip(officialAccountLabel(profile.handle))
             }
             if (profile.bio.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))

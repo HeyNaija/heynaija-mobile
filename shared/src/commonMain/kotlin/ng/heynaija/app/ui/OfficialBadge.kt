@@ -37,26 +37,42 @@ import ng.heynaija.app.theme.Radii
 
 const val OFFICIAL_LABEL = "Official HeyNaija account"
 const val OFFICIAL_AUTOMATED = "Automated: nobody signs in to it."
+/** The Promise Book's: HeyNaija's moderators write it, from the site's moderation page, and nobody signs in to it. */
+const val OFFICIAL_MODERATED = "Official: written by HeyNaija’s moderators."
 const val OFFICIAL_ABOUT = "About this account"
 /** On the account's profile, under the handle. */
 const val AUTOMATED_ACCOUNT_LABEL = "Automated account"
+/** The same place on the Promise Book's profile: people write it, so it is not "automated". */
+const val OFFICIAL_ACCOUNT_LABEL = "Official account"
+
+/** The Promise Book's account (ADR 0048 in the web repository), under its handle or the one it falls back to. */
+fun isPromiseBook(handle: String): Boolean = handle == "promisebook" || handle == "promisebook_hn"
+
+/** What the badge's card says the account is. As on the web (`official-badge.tsx`). */
+fun officialCardLine(handle: String): String = if (isPromiseBook(handle)) OFFICIAL_MODERATED else OFFICIAL_AUTOMATED
+
+/** The chip under the handle on an official account's profile. As on the web (`lib/automated.ts`). */
+fun officialAccountLabel(handle: String): String = if (isPromiseBook(handle)) OFFICIAL_ACCOUNT_LABEL else AUTOMATED_ACCOUNT_LABEL
 
 /**
- * Where "About this account" leads: Keke's own page on the site [web], or null for
- * any other account, whose profile (and bio) says what it does. As on the web
- * (`official-badge.tsx`).
+ * Where "About this account" leads: Keke's own page on the site [web], the Promise
+ * Book's method page, or null for any other account, whose profile (and bio) says
+ * what it does. As on the web (`official-badge.tsx`).
  */
-fun officialAboutPage(handle: String, web: String): String? =
-    if (handle == "keke" || handle == "keke_hn") "$web/about/keke" else null
+fun officialAboutPage(handle: String, web: String): String? = when {
+    handle == "keke" || handle == "keke_hn" -> "$web/about/keke"
+    isPromiseBook(handle) -> "$web/about/promises"
+    else -> null
+}
 
 /**
- * The tick on HeyNaija's own automated accounts (Keke, The Arbiter), as on the web
- * (`apps/web/app/ui/official-badge.tsx`): the API's `authorAutomated` on a post,
- * `automatedBadge` on a profile. A shield in the accent green, not the identity
+ * The tick on HeyNaija's own accounts (Keke, The Arbiter, the Promise Book), as on
+ * the web (`apps/web/app/ui/official-badge.tsx`): the API's `authorAutomated` on a
+ * post, `automatedBadge` on a profile. A shield in the accent green, not the identity
  * tick ([Icons.Verified]), which means a person's NIN was checked.
  *
- * Tapped, it opens a small card: an official account, automated, and a link to what
- * it does. A second tap, a tap elsewhere or back closes it; the tap that closes it
+ * Tapped, it opens a small card: an official account, automated (or, for the Promise
+ * Book, written by HeyNaija's moderators), and a link to what it does. A second tap, a tap elsewhere or back closes it; the tap that closes it
  * goes no further, so it does not open the post underneath. [onItsProfile] leaves the
  * profile link out on that profile itself, where it would lead to the same page.
  */
@@ -93,7 +109,7 @@ fun OfficialBadge(handle: String, modifier: Modifier = Modifier, size: Dp = 16.d
                     val text = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, lineHeight = 18.sp)
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(OFFICIAL_LABEL, style = text.copy(fontWeight = FontWeight.SemiBold))
-                        Text(OFFICIAL_AUTOMATED, style = text)
+                        Text(officialCardLine(handle), style = text)
                         val page = officialAboutPage(handle, Servers.current.web)
                         if (page != null || !onItsProfile) {
                             Text(
