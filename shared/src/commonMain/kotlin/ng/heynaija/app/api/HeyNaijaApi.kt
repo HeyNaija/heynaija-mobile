@@ -209,6 +209,8 @@ class HeyNaijaApi(
     // Posts and threads
 
     suspend fun thread(id: String, oldestFirst: Boolean = false): ThreadPage = get("/posts/${seg(id)}") {
+        // On a story's first post: its first updates, the later ones folded after them (web ADR 0024).
+        parameter("updates", "first")
         if (oldestFirst) parameter("order", "oldest")
     }
 

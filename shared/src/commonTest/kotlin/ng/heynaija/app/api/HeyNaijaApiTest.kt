@@ -203,6 +203,8 @@ class HeyNaijaApiTest {
 
         val thread = server.api.thread("s1")
 
+        // It asks for the story's first updates: the later ones fold after them (web ADR 0024).
+        assertEquals("first", server.requests.single().url.parameters["updates"])
         assertEquals(0, thread.post.story?.number)
         val story = thread.updates.single().story!!
         assertEquals(2, story.number)

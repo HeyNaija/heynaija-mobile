@@ -136,7 +136,7 @@ What the apps do now, what comes next, and what the backend
 - **Stories** (ADR 0024 in the web repository): a post plus the updates its
   author adds to it. Feeds show a story once, as its newest update with the
   first post on one line above it; the first post's screen has Follow story and
-  the updates oldest first, joined by a curved line, the earlier ones folded;
+  the updates oldest first, joined by a curved line, the later ones folded after the first three (since 18 December 2026; the author sees them all);
   an update's own screen names its place. The author writes the next update
   from the box at the end of the story ("Add update 3…") or the post's menu,
   in the sheet replies use, over the story. Needs the web's `feat/stories` API.
