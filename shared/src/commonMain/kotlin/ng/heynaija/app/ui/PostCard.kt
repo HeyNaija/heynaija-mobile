@@ -301,7 +301,8 @@ private fun Body(post: Post, focused: Boolean, compact: Boolean) {
     if (post.text.isNotBlank()) {
         // A long post shows its start in a list, and Show more shows the rest in the same card,
         // as on the web and X; the member stays where they are, and it stays whole for the session.
-        val whole = focused || app.shownInFull.has(post.id)
+        // Keke's daily news is never shortened in a list (web ADR 0030).
+        val whole = focused || post.wholeInLists || app.shownInFull.has(post.id)
         var cut by remember(post.id) { mutableStateOf(false) }
         PostText(
             post,
