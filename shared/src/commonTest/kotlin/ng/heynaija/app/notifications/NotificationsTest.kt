@@ -158,6 +158,22 @@ class NotificationsTest {
     }
 
     @Test
+    fun anUnverifiedResultLabelReadsAsSuchAndOpensThePost() {
+        val n = Notification(
+            id = "n1",
+            kind = "post_unverified",
+            createdAt = "2026-12-18T12:00:00Z",
+            post = NotificationPost(id = "p1", excerpt = "Ward 4 result"),
+        )
+
+        assertEquals(
+            Icons.Shield to "A moderator labelled your post as an unverified result. It stays up. Readers see a link to INEC’s IReV to check the figures.",
+            describe(n),
+        )
+        assertEquals(Route.Thread("p1"), target(n))
+    }
+
+    @Test
     fun chessNotificationsShowOnlyToAMemberWithGames() {
         val items = listOf(n("a"), Notification(id = "c", kind = "chess_challenge", createdAt = "2026-11-10T12:00:00Z"), Notification(id = "g", kind = "chess_game_started", createdAt = "2026-11-10T12:00:00Z"))
         assertEquals(listOf("a", "c", "g"), visibleNotifications(items, games = true).map { it.id })

@@ -327,6 +327,8 @@ private fun Body(post: Post, focused: Boolean, compact: Boolean) {
         // On a post marked sensitive, a card with a picture is covered as the post's own pictures are.
         MediaCover(post.coversLinkCard, Modifier.padding(top = gap)) { LinkCard(post.linkPreview, Modifier.padding(top = gap)) }
     }
+    // A moderator's label (web ADR 0049): under everything the post shows, above its buttons.
+    post.moderatorLabel?.let { ModeratorLabelNote(it, Modifier.padding(top = gap + 2.dp)) }
     if (post.replyParentId == null && post.replyAudience != "everyone") {
         val note = when (post.replyAudience) {
             "following" -> if (post.authorId == app.me?.id) "People you follow can reply" else "People @${post.authorHandle} follows can reply"
@@ -690,6 +692,8 @@ fun QuotedPostCard(quote: QuotedPost, modifier: Modifier = Modifier) {
         } else if (quote.gif != null) {
             QuotedGifThumb(quote.gif)
         }
+        // A moderator's label (web ADR 0049): its title only, as the whole card opens the post.
+        quote.moderatorLabel?.let { ModeratorLabelLine(it) }
     }
 }
 

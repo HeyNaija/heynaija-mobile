@@ -112,6 +112,8 @@ data class Post(
     val sensitive: String? = null,
     /** Its pictures and video wait behind a cover until the reader taps Show. The text never does. */
     val coverMedia: Boolean = false,
+    /** A moderator's label (web ADR 0049), shown under the post to everyone; it hides nothing. */
+    val moderatorLabel: ModeratorLabel? = null,
     val mentions: List<PostMention> = emptyList(),
     val hashtags: List<PostHashtag> = emptyList(),
     val links: List<PostLink> = emptyList(),
@@ -286,7 +288,31 @@ data class QuotedPost(
     val gif: PostGif? = null,
     /** Its pictures wait behind a cover (see [Post.coverMedia]). */
     val coverMedia: Boolean = false,
+    /** A moderator's label: the quote card shows its title. */
+    val moderatorLabel: ModeratorLabel? = null,
     val createdAt: String? = null,
+)
+
+/**
+ * A moderator's label on a post (web ADR 0049), with its words: drawn as the API
+ * sends them, so a new label or new wording needs no app build. [kind] only tells
+ * labels apart; one the app does not know is drawn the same way.
+ */
+@Serializable
+data class ModeratorLabel(
+    val kind: String = "",
+    /** The first line, in bold; all a quoted post shows. */
+    val title: String,
+    val text: String = "",
+    val link: ModeratorLabelLink? = null,
+)
+
+/** Where to check: [site] is shown after the words, as for links behind words in posts. */
+@Serializable
+data class ModeratorLabelLink(
+    val text: String,
+    val url: String,
+    val site: String = "",
 )
 
 /** What a reply answers, as lists show it; only `unavailable` when the reader cannot see it. */

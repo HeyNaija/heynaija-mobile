@@ -207,6 +207,7 @@ internal fun describe(n: Notification, zone: TimeZone = TimeZone.currentSystemDe
         "post_removed" -> Icons.Shield to "A moderator removed your post for ${REASONS[n.detail] ?: "breaking the community rules"}."
         "post_restored" -> Icons.Shield to "A moderator restored your post."
         "post_labelled" -> Icons.Shield to "A moderator marked your post as sensitive. People under 18 won’t see it, and its pictures and video show behind a warning."
+        "post_unverified" -> Icons.Shield to "A moderator labelled your post as an unverified result. It stays up. Readers see a link to INEC’s IReV to check the figures."
         // Report a safety concern names no post or account.
         "report_resolved" -> if (n.detail?.startsWith("concern_") == true) {
             Icons.Flag to if (n.detail == "concern_actioned") "Thanks for reporting a safety concern. The people who handle safety looked into it and took action."
@@ -253,7 +254,7 @@ private fun webTarget(n: Notification): String? = when (n.kind) {
 
 /** Where pressing it goes (apps/web/lib/notification-target.ts): a reply in a Gist opens in its Gist. */
 internal fun target(n: Notification): Route? = when (n.kind) {
-    "reply", "like", "repost", "quote", "mention", "post_restored", "post_labelled", "story_update", "community_announcement", "new_post" ->
+    "reply", "like", "repost", "quote", "mention", "post_restored", "post_labelled", "post_unverified", "story_update", "community_announcement", "new_post" ->
         n.post?.let { Route.Thread(it.id, gist = it.gistId) }
     "follow" -> n.actor?.let { Route.Profile(it.handle) }
     "avatar_removed", "profile_cleared" -> Route.EditProfile
