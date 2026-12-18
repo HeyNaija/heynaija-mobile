@@ -7,7 +7,9 @@ import io.ktor.http.content.TextContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 private val gistJson = """
@@ -118,5 +120,100 @@ class GistApiTest {
         assertEquals("newest", server.requests.single().url.parameters["order"])
         assertEquals("following", page.replyAudience)
         assertEquals(listOf("r1"), page.replies.map { it.id })
+    }
+
+    // ---- scheduled Gists ----
+
+    @Test
+    fun aScheduledGistSaysWhenItStartsAndWhetherTheMemberAskedToBeReminded() = runTest {
+        val scheduled = gistJson
+            .replace("\"status\": \"live\"", "\"status\": \"scheduled\"")
+            .replace("\"startedAt\": \"2026-11-07T10:00:00.000Z\"", "\"startedAt\": null, \"scheduledFor\": \"2027-01-08T18:00:00.000Z\", \"reminderCount\": 4")
+            .replace("\"requestedToSpeak\": false", "\"requestedToSpeak\": false, \"reminded\": true")
+        val server = FakeServer { HttpStatusCode.OK to scheduled }
+
+        val gist = server.api.gist("g1")
+
+        assertEquals("scheduled", gist.status)
+        assertEquals("2027-01-08T18:00:00.000Z", gist.scheduledFor)
+        assertEquals(4, gist.reminderCount)
+        assertNull(gist.startedAt)
+        assertTrue(gist.viewer.reminded)
+    }
+
+    @Test
+    fun aServerFromBeforeSchedulingStillDecodes() = runTest {
+        val server = FakeServer { HttpStatusCode.OK to gistJson }
+
+        val gist = server.api.gist("g1")
+
+        assertNull(gist.scheduledFor)
+        assertNull(gist.reminderCount)
+        assertFalse(gist.viewer.reminded)
+    }
+
+    @Test
+    fun readsTheComingUpList() = runTest {
+        val server = FakeServer {
+            HttpStatusCode.OK to """{ "items": [
+                { "id": "g1", "title": "Jollof wars", "host": { "id": "h1", "handle": "ada", "displayName": "Ada" },
+                  "community": { "id": "c1", "slug": "lagos", "name": "Lagos" }, "scheduledFor": "2027-01-08T18:00:00.000Z", "reminded": true },
+                { "id": "g2", "title": "Suya spots", "host": { "id": "h2", "handle": "tunde", "displayName": null },
+                  "community": null, "scheduledFor": "2027-01-09T18:00:00.000Z", "reminded": false }
+            ] }"""
+        }
+
+        val items = server.api.upcomingGists()
+
+        assertEquals("https://test.heynaija.ng/api/v1/gists/upcoming", server.requests.single().url.toString())
+        assertEquals(listOf("g1", "g2"), items.map { it.id })
+        assertTrue(items[0].reminded)
+        assertEquals("Lagos", items[0].community?.name)
+        assertEquals("@tunde", items[1].host.name)
+    }
+
+    @Test
+    fun aReminderIsSetWithAPutAndTakenAwayWithADelete() = runTest {
+        val server = FakeServer { HttpStatusCode.NoContent to "" }
+
+        server.api.setGistReminder("g1", true)
+        server.api.setGistReminder("g1", false)
+
+        assertEquals(listOf(HttpMethod.Put, HttpMethod.Delete), server.requests.map { it.method })
+        assertEquals(listOf("/api/v1/gists/g1/reminder", "/api/v1/gists/g1/reminder"), server.requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun theHostStartsAndCancelsWithAPost() = runTest {
+        val server = FakeServer { request ->
+            if (request.url.encodedPath.endsWith("/start")) HttpStatusCode.OK to gistJson else HttpStatusCode.NoContent to ""
+        }
+
+        val live = server.api.startScheduledGist("g1")
+        server.api.cancelGist("g1")
+
+        assertEquals("live", live.status)
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Post), server.requests.map { it.method })
+        assertEquals(listOf("/api/v1/gists/g1/start", "/api/v1/gists/g1/cancel"), server.requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun aRefusalKeepsTheFieldsItCarriesBesideItsCode() = runTest {
+        val early = FakeServer {
+            HttpStatusCode.Conflict to """{ "code": "too_early", "message": "You can start it from 6:45 pm.", "startsAt": "2027-01-08T17:45:00.000Z" }"""
+        }
+        val tooEarly = assertFailsWith<ApiException> { early.api.startScheduledGist("g1") }
+        assertEquals("too_early", tooEarly.code)
+        assertEquals("2027-01-08T17:45:00.000Z", tooEarly.detail("startsAt"))
+        assertEquals("You can start it from 6:45 pm.", tooEarly.message)
+
+        val hosting = FakeServer { HttpStatusCode.Conflict to """{ "code": "already_hosting", "message": "You already have a live Gist.", "gistId": "g2" }""" }
+        assertEquals("g2", assertFailsWith<ApiException> { hosting.api.startScheduledGist("g1") }.detail("gistId"))
+
+        val notStarted = FakeServer { HttpStatusCode.Conflict to """{ "code": "not_started", "message": "This Gist has not started yet.", "startsAt": "2027-01-08T18:00:00.000Z" }""" }
+        val refused = assertFailsWith<ApiException> { notStarted.api.joinGist("g1") }
+        assertEquals("not_started", refused.code)
+        assertEquals("2027-01-08T18:00:00.000Z", refused.detail("startsAt"))
+        assertNull(refused.detail("gistId"))
     }
 }

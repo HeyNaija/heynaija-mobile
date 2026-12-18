@@ -33,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +52,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import ng.heynaija.app.Account
 import ng.heynaija.app.LocalApp
+import ng.heynaija.app.gists.ComingUp
+import ng.heynaija.app.gists.ComingUpViewModel
 import ng.heynaija.app.gists.GistsButton
 import ng.heynaija.app.gists.LiveNow
 import ng.heynaija.app.gists.LiveNowViewModel
@@ -85,15 +88,26 @@ fun HomeScreen() {
     val feeds = if (member) Feed.entries else listOf(Feed.Discover, Feed.Latest)
     // Gists, for members on their list (ADR 0017): Live now above every feed, and the Gists button on the bar, which
     // shows the one the member is in and what is live, and starts one for those who may host. A member who may only
-    // listen (under 18, or no age on record) still gets both, without starting.
+    // listen (under 18, or no age on record) still gets both, without starting. Coming up, the scheduled ones, sits
+    // under Live now.
     val gists = (account as? Account.SignedIn)?.me?.has("gists") == true
     val mayHost = (account as? Account.SignedIn)?.me?.mayTakeStage == true
     val liveNow = viewModel(key = "live-now") { LiveNowViewModel(app.api) }
     val live by liveNow.items.collectAsStateWithLifecycle()
+    val comingUp = viewModel(key = "coming-up") { ComingUpViewModel(app.api, app::say) }
+    val upcoming by comingUp.items.collectAsStateWithLifecycle()
     if (gists) {
-        LifecycleResumeEffect(liveNow) {
+        LifecycleResumeEffect(liveNow, comingUp) {
             liveNow.start()
+            comingUp.load()
             onPauseOrDispose { liveNow.stop() }
+        }
+    }
+    // A pull to refresh asks for both lists again, with the feed.
+    val refreshGists: () -> Unit = {
+        if (gists) {
+            liveNow.start()
+            comingUp.load()
         }
     }
     val scope = rememberCoroutineScope()
@@ -140,6 +154,12 @@ fun HomeScreen() {
                             refreshOnPost = feed != Feed.Discover,
                         )
                     }
+                    // One that has started since the list came is in Live now, not in Coming up.
+                    val coming = upcoming.filterNot { u -> live.any { it.id == u.id } }
+                    // Live now and Coming up arrive after the feed, above its first post. At the top the list shows
+                    // them, rather than keeping its place below them (as on Notifications).
+                    val cards = (gists && live.isNotEmpty()) to (gists && coming.isNotEmpty())
+                    remember(cards) { Snapshot.withoutReadObservation { if (viewModel.list.firstVisibleItemIndex == 0) viewModel.list.requestScrollToItem(0) } }
                     PostList(
                         viewModel,
                         list = viewModel.list,
@@ -148,9 +168,11 @@ fun HomeScreen() {
                             else -> "Nothing has been posted yet."
                         },
                         bottomPadding = 72.dp,
+                        onRefresh = refreshGists,
                     ) {
                         if (!member) item(key = "visitor") { VisitorCard() }
                         if (gists && live.isNotEmpty()) item(key = "live-now") { LiveNow(live) }
+                        if (gists && coming.isNotEmpty()) item(key = "coming-up") { ComingUp(coming, comingUp::setReminder) }
                     }
                 }
             }

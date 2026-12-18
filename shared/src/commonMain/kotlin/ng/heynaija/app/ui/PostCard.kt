@@ -928,16 +928,16 @@ fun muteOrBlock(app: AppState, handle: String, block: Boolean) {
     }
 }
 
-/** A yes-or-no question before something that cannot be taken back. */
+/** A yes-or-no question before something that cannot be taken back. [dismiss] is the way out, "Cancel" unless that would read wrong. */
 @Composable
-fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") {
     val colors = HeyNaija.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = colors.danger) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = colors.ink) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss, color = colors.ink) } },
         containerColor = colors.surface,
         shape = Radii.card,
     )

@@ -58,10 +58,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Notification
 import ng.heynaija.app.api.NotificationPage
+import ng.heynaija.app.gists.gistReminderAction
+import ng.heynaija.app.gists.gistReminderWords
+import ng.heynaija.app.gists.withWho
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.posts.ListGutter
@@ -180,8 +184,11 @@ private val REASONS = mapOf(
     "false_election_info" to "false election information",
 )
 
-/** What happened, in the web's words (apps/web/app/(main)/notifications/page.tsx). */
-internal fun describe(n: Notification): Pair<ImageVector, String> {
+/**
+ * What happened, in the web's words (apps/web/app/(main)/notifications/page.tsx),
+ * after who did it. Words starting "’s" join the name with no space (withWho).
+ */
+internal fun describe(n: Notification, zone: TimeZone = TimeZone.currentSystemDefault()): Pair<ImageVector, String> {
     val gist = n.post?.gistId != null
     return when (n.kind) {
         "reply" -> Icons.Bubble to if (gist) "replied in a Gist" else "replied to your post"
@@ -221,6 +228,11 @@ internal fun describe(n: Notification): Pair<ImageVector, String> {
         "account_reinstated" -> Icons.Shield to "Your account is active again. A moderator lifted the suspension."
         "idea_status" -> Icons.Lightbulb to "An idea you backed has news."
         "keke_news" -> Icons.Shield to (n.detail?.let { KEKE_NEWS[it] } ?: "Keke’s news for today.")
+        // A scheduled Gist the member asked to be reminded of: started, moved, cancelled, or not started in time.
+        "gist_reminder" -> (if (n.detail == "started") Icons.Live else Icons.Bell) to gistReminderWords(n.detail, n.gist, zone).let { words ->
+            // With no one to name (their account is gone), the sentence still stands.
+            if (n.actor == null) withWho("The host", words) else words
+        }
         else -> Icons.Bell to "Something happened."
     }
 }
@@ -248,6 +260,7 @@ internal fun target(n: Notification): Route? = when (n.kind) {
     "moderator_revoked" -> n.community?.let { Route.Community(it.slug) }
     "chess_challenge" -> Route.Chess()
     "chess_game_started" -> n.game?.let { Route.ChessGame(it.id) } ?: Route.Chess()
+    "gist_reminder" -> n.gist?.let { Route.Gist(it.id) }
     else -> null
 }
 
@@ -370,15 +383,20 @@ private fun NotificationRow(n: Notification, now: Instant) {
             Column(Modifier.weight(1f)) {
                 Text(
                     buildAnnotatedString {
+                        // "Ada’s Gist has started": the possessive goes with the name.
+                        val possessive = actor != null && words.startsWith("’s ")
                         if (actor != null) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(actor.displayName ?: "@${actor.handle}") }
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                                append(actor.displayName ?: "@${actor.handle}")
+                                if (possessive) append("’s")
+                            }
                             if (actor.founder) {
                                 append(" ")
                                 appendInlineContent(FOUNDER_INLINE)
                             }
                             append(" ")
                         }
-                        append(words)
+                        append(if (possessive) words.removePrefix("’s ") else words)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
@@ -424,5 +442,6 @@ internal fun destination(n: Notification): String = when (n.kind) {
     "chess_challenge" -> "View challenge"
     "chess_game_started" -> "Play"
     "keke_news" -> "View the news on the website"
+    "gist_reminder" -> gistReminderAction(n.gist)
     else -> if (n.post != null) "View post" else "View details"
 }

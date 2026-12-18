@@ -494,6 +494,8 @@ data class Notification(
     val challenge: NotificationChallenge? = null,
     /** chess_game_started: the game. */
     val game: NotificationGame? = null,
+    /** gist_reminder: the Gist the member asked to be reminded of, as it is now. */
+    val gist: NotificationGist? = null,
 )
 
 @Serializable
@@ -501,6 +503,10 @@ data class NotificationChallenge(val id: String, val phrase: String = "")
 
 @Serializable
 data class NotificationGame(val id: String)
+
+/** [status] is 'scheduled', 'live' or 'ended'; [scheduledFor] is null for a Gist that went live at once. */
+@Serializable
+data class NotificationGist(val id: String, val title: String = "", val status: String = "", val scheduledFor: String? = null)
 
 @Serializable
 data class NotificationPost(val id: String, val excerpt: String = "", val gistId: String? = null)
@@ -576,11 +582,18 @@ data class GistSpeaker(val id: String, val handle: String, val displayName: Stri
 @Serializable
 data class GistCommunity(val id: String, val slug: String, val name: String)
 
-/** [role] is 'host', 'cohost', 'speaker', 'listener', or null before joining. */
+/**
+ * [role] is 'host', 'cohost', 'speaker', 'listener', or null before joining.
+ * [reminded]: the member asked to be told when a scheduled Gist starts.
+ */
 @Serializable
-data class GistViewer(val role: String? = null, val requestedToSpeak: Boolean = false)
+data class GistViewer(val role: String? = null, val requestedToSpeak: Boolean = false, val reminded: Boolean = false)
 
-/** What `GET /v1/gists/:id` answers. [status] is 'scheduled', 'live' or 'ended'. */
+/**
+ * What `GET /v1/gists/:id` answers. [status] is 'scheduled', 'live' or 'ended'.
+ * [startedAt] stays null until a scheduled Gist starts, and for good if it ends
+ * without starting (cancelled, or its host never started it).
+ */
 @Serializable
 data class GistView(
     val id: String,
@@ -598,6 +611,10 @@ data class GistView(
     val startedAt: String? = null,
     val endedAt: String? = null,
     val viewer: GistViewer = GistViewer(),
+    /** When a scheduled Gist is due to start; null for one that went live at once. */
+    val scheduledFor: String? = null,
+    /** How many members asked for a reminder: for the host and co-hosts only, null for everyone else. */
+    val reminderCount: Int? = null,
 )
 
 /** A Gist in the Live now list (`GET /v1/gists/live`). */
@@ -613,6 +630,20 @@ data class LiveGist(
 
 @Serializable
 data class LiveGists(val items: List<LiveGist> = emptyList())
+
+/** A scheduled Gist in the Coming up list (`GET /v1/gists/upcoming`). */
+@Serializable
+data class UpcomingGist(
+    val id: String,
+    val title: String,
+    val host: Person,
+    val community: GistCommunity? = null,
+    val scheduledFor: String? = null,
+    val reminded: Boolean = false,
+)
+
+@Serializable
+data class UpcomingGists(val items: List<UpcomingGist> = emptyList())
 
 /** A LiveKit token and server for the room, and the member's role in it. */
 @Serializable
