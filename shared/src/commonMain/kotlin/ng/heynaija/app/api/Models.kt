@@ -677,6 +677,8 @@ val REPORT_REASONS = listOf(
     "scam" to "Scam or fraud",
     "child_safety" to "Child sexual abuse or exploitation",
     "illegal" to "Illegal content",
+    // Rule 7 on the site's rules page (elections).
+    "false_election_info" to "False election information",
     "other" to "Something else",
 )
 
