@@ -93,7 +93,7 @@ fun reconnectDelay(attempt: Int): Long {
     return delay.coerceAtMost(15_000L)
 }
 
-enum class JoinFailure { NotFound, Full, Locked, Ended, Retry }
+enum class JoinFailure { NotFound, Full, Locked, Ended, NotStarted, Retry }
 
 /** Which room state a refused join or reconnect leads to. */
 fun joinFailure(status: Int, code: String?): JoinFailure = when {
@@ -101,6 +101,8 @@ fun joinFailure(status: Int, code: String?): JoinFailure = when {
     status == 409 && code == "gist_full" -> JoinFailure.Full
     status == 409 && code == "gist_locked" -> JoinFailure.Locked
     status == 409 && code == "gist_ended" -> JoinFailure.Ended
+    // A scheduled Gist its host has not started yet: show it as scheduled, not as an error.
+    status == 409 && code == "not_started" -> JoinFailure.NotStarted
     else -> JoinFailure.Retry
 }
 

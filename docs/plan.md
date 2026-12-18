@@ -87,6 +87,14 @@ What the apps do now, what comes next, and what the backend
   turning the phone no longer starts the app, or a Gist, again.
   Replies to a Gist use the post card and composer (text only, liked through the
   Gist, hidden by its host), and a reply's notification opens it in its Gist.
+  Scheduled Gists (scheduling one, and changing its time, are done on the
+  website): the Gist's screen shows when it starts, never LIVE, with Remind me
+  for members, and for its host how many asked for a reminder, Start now from
+  15 minutes before the time, and Cancel Gist. Its replies are open before it
+  starts, as on the website. It is looked at every 30 seconds
+  while shown, and turns into the room once it is live. Coming up on Home, under
+  Live now, lists the next 7 days' with Remind me, and a reminder's notification
+  (started, moved, cancelled, did not take place) opens the Gist.
 - **Notifications** in the app, with the count on the tab, and which kinds you
   get (and email) in Settings.
 - **Sign in with Apple on iOS** (ADR 0026 in the web repository): Apple's own

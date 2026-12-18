@@ -45,9 +45,13 @@ const val PEOPLE_PAGE_SIZE = 30
 /**
  * The API said no. [status] is the HTTP status, [code] the API's own name for
  * the refusal where it gives one (`reply_not_allowed`, `reauth_required`, ...),
- * and [message] its words, fit to show.
+ * and [message] its words, fit to show. [details] is the whole answer, for the
+ * fields some refusals add beside them (a Gist's `startsAt`, say).
  */
-class ApiException(val status: Int, val code: String?, message: String?) : Exception(message ?: "HTTP $status")
+class ApiException(val status: Int, val code: String?, message: String?, val details: JsonObject? = null) : Exception(message ?: "HTTP $status") {
+    /** A field the refusal carries at its top level, as text: `startsAt`, `gistId`. */
+    fun detail(name: String): String? = (details?.get(name) as? JsonPrimitive)?.contentOrNull
+}
 
 /** The parts of a new post; see `newPost` in apps/api/src/posts/posts.service.ts. */
 data class NewPost(
@@ -135,7 +139,7 @@ class HeyNaijaApi(
             is JsonObject -> (m["message"] as? JsonPrimitive)?.contentOrNull
             else -> null
         }
-        throw ApiException(status, code, message)
+        throw ApiException(status, code, message, body)
     }
 
     private suspend inline fun <reified T> get(path: String, crossinline block: HttpRequestBuilder.() -> Unit = {}): T =
@@ -594,6 +598,27 @@ class HeyNaijaApi(
 
     /** Host only: ends it for everyone. */
     suspend fun endGist(id: String) { send("POST", "/gists/${seg(id)}/end") }
+
+    // Scheduled Gists: scheduling and moving one are done on the website; the apps show them, remind, start and cancel.
+
+    /** Scheduled Gists in the next 7 days that the member may open, soonest first, at most 5. */
+    suspend fun upcomingGists(): List<UpcomingGist> = get<UpcomingGists>("/gists/upcoming").items
+
+    /**
+     * A notification when the host starts the Gist, or not. 409 `gist_ended`; 400
+     * `invalid` with the reason in words ("You are hosting it.").
+     */
+    suspend fun setGistReminder(id: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/gists/${seg(id)}/reminder") }
+
+    /**
+     * Host only: starts a scheduled Gist, from 15 minutes before its time, and answers
+     * with it live. 409 `too_early` (with `startsAt`), `already_hosting` (with `gistId`,
+     * the host's live one) or `gist_ended`; 403 `listen_only`; 503 `livekit_unavailable`.
+     */
+    suspend fun startScheduledGist(id: String): GistView = send("POST", "/gists/${seg(id)}/start").body()
+
+    /** Host only: a scheduled Gist ends before it starts, and those who asked for a reminder are told. */
+    suspend fun cancelGist(id: String) { send("POST", "/gists/${seg(id)}/cancel") }
 
     // A Gist's replies: posts read and written only through the Gist.
 
