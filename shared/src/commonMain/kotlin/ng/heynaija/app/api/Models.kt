@@ -348,7 +348,7 @@ data class Via(
 data class ThreadPage(
     val ancestors: List<Post> = emptyList(),
     val post: Post,
-    /** On a story's first post, its newest updates, oldest first; the earlier ones are paged with storyUpdates. */
+    /** On a story's first post, its first few updates, oldest first; the later ones are paged with storyUpdates. */
     val updates: List<Post> = emptyList(),
     val replies: List<Post> = emptyList(),
     val replyCursor: String? = null,

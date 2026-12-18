@@ -217,7 +217,10 @@ fun UpdatePrompt(post: Post) {
     }
 }
 
-/** A button-sized row on the spine: unfolding earlier updates. */
+/** The fold's words, for the updates behind it: "Update 5", or "Updates 4 to 9". */
+fun foldLabel(from: Int, to: Int): String = if (from >= to) "Update $from" else "Updates $from to $to"
+
+/** A button-sized row on the spine: unfolding the later updates. */
 @Composable
 fun SpineButton(label: String, icon: ImageVector, accent: Boolean, onClick: () -> Unit) {
     val colors = HeyNaija.colors

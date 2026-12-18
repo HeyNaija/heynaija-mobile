@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ import ng.heynaija.app.ui.UpdatePrompt
 import ng.heynaija.app.ui.SpineItem
 import ng.heynaija.app.ui.StoryBar
 import ng.heynaija.app.ui.StoryStart
+import ng.heynaija.app.ui.foldLabel
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.GistReplyContext
 import ng.heynaija.app.ui.Icons
@@ -93,7 +95,7 @@ data class ThreadState(
     val signIn: Boolean = false,
     /** A reply in a Gist: whether the reader hosts it, and may hide replies. */
     val viewerIsHost: Boolean = false,
-    /** On a story's first post: its updates shown, oldest first (the newest few until the rest are unfolded). */
+    /** On a story's first post: its updates shown, oldest first (the first few until the rest are unfolded). */
     val updates: List<Post> = emptyList(),
     val unfolding: Boolean = false,
     /** The answers opened under the replies, by the reply they answer. */
@@ -210,7 +212,7 @@ class ThreadViewModel(
         _state.update { loaded.copy(branches = it.branches) }
     }
 
-    /** Every update of the story, oldest first, in place of the newest few. */
+    /** Every update of the story, oldest first, in place of the first few. */
     fun unfoldUpdates() {
         if (_state.value.unfolding) return
         _state.update { it.copy(unfolding = true) }
@@ -464,6 +466,10 @@ fun ThreadScreen(id: String, first: Post?, gist: String? = null) {
             state.branches.values.flatMap { it.replies + it.recent }
     }
     ng.heynaija.app.ui.ResolveKlipyGifs(allThreadPosts)
+    // A story's author sees every update, so the one they just added shows above their box.
+    val storyOfPost = state.post?.story
+    val authorFolded = storyOfPost?.number == 0 && app.me?.id == state.post?.authorId && storyOfPost.updates > state.updates.size
+    LaunchedEffect(authorFolded, state.updates.size) { if (authorFolded) viewModel.unfoldUpdates() }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(if (gist != null || state.post?.replyParentId != null) "Reply" else "Post", onBack = { app.navigator.pop() })
@@ -489,24 +495,25 @@ fun ThreadScreen(id: String, first: Post?, gist: String? = null) {
                     // An update on its own page: the story it belongs to, above it (web ADR 0024).
                     if (story != null && story.number > 0) item(key = "story-start") { UpdateOf(story) }
                     item(key = "post-${post.id}") { PostCard(post, now, focused = true, gist = inGist) }
-                    // A story's first post: its updates under it, joined by the spine.
+                    // A story's first post: its updates under it, joined by the spine. A story is read
+                    // from the start: the first few show, and the later ones wait behind a fold after them.
                     if (story != null && story.number == 0) {
                         val author = app.me?.id == post.authorId
                         val folded = story.updates - state.updates.size
                         item(key = "story-bar") { StoryBar(post) }
-                        if (folded > 0) {
-                            item(key = "story-fold") {
-                                SpineItem(last = false) {
-                                    SpineButton(if (folded == 1) "Update 1" else "Updates 1 to $folded", Icons.Chevron, accent = false, onClick = viewModel::unfoldUpdates)
-                                }
-                            }
-                        }
                         itemsIndexed(state.updates, key = { _, update -> "u-${update.id}" }) { index, update ->
                             // The curve meets the card at its avatar. An update opens its replies under it, as
                             // a reply does, one level in from the spine, which runs on past them.
-                            SpineItem(last = index == state.updates.lastIndex && !author, curveAt = REPLY_AXIS) {
+                            SpineItem(last = index == state.updates.lastIndex && folded <= 0 && !author, curveAt = REPLY_AXIS) {
                                 val branch = remember(update, state.branches) { replyRows(listOf(update), state.branches) }
                                 Column { for (row in branch) key(row.key) { ReplyRowView(row, now, gist, inGist, viewModel) } }
+                            }
+                        }
+                        if (folded > 0) {
+                            item(key = "story-fold") {
+                                SpineItem(last = !author) {
+                                    SpineButton(foldLabel(state.updates.size + 1, story.updates), Icons.Chevron, accent = false, onClick = viewModel::unfoldUpdates)
+                                }
                             }
                         }
                         if (author) {
