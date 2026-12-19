@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import ng.heynaija.app.api.CommunityRef
 import ng.heynaija.app.api.FollowList
+import ng.heynaija.app.api.PeopleList
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.api.PostImage
@@ -73,6 +74,27 @@ sealed interface Route {
     /** One Trivia round, to play or follow. */
     data class TriviaRound(val id: String) : Route
 
+    // Find your set (ADR 0050 and 0051 in the web repository), for members the `findYourSet` flag is on for.
+    /** The member's schools, and the search by place, year and name. */
+    data object Schools : Route
+    /** Adding a school that is not on the list yet, filled in with what was searched for. */
+    data class AddSchool(val prefill: SchoolPrefill = SchoolPrefill()) : Route
+    /**
+     * A school's page. [year]: the year searched for, which "Were you here?" starts
+     * from. [added]: the member has just added it, and the page says so.
+     */
+    data class School(val slug: String, val year: Int? = null, val added: Boolean = false) : Route
+    /** One list of people at one of the member's schools, a page at a time. */
+    data class SchoolPeople(val slug: String, val list: PeopleList) : Route
+    /** A school's History (ADR 0052): every change to it, newest first, with Yes, No and Undo. */
+    data class SchoolHistory(val slug: String) : Route
+    /** Suggest a change to a school's names, places or details. */
+    data class SuggestSchoolChange(val slug: String) : Route
+    /** Same school as another?: find the other school and suggest merging the two. [q]: a search to start with. */
+    data class SameSchool(val slug: String, val q: String? = null) : Route
+    /** Report this school, to site moderators. */
+    data class ReportSchool(val slug: String) : Route
+
     // Full screen, without the tab bar.
     /** A new post, reply or quote; with [gist], a reply in that Gist (to [replyTo], or to the Gist itself). */
     /** [story]: an update to that story. [draft]: what was already written for it, elsewhere. */
@@ -111,7 +133,7 @@ sealed interface Route {
         get() = this is Images || this is Video || signingIn
 
     val fullScreen: Boolean
-        get() = this is Compose || this is Images || this is Video || this is Report || this is ReportConcern || this is SignIn || this is SignUp
+        get() = this is Compose || this is Images || this is Video || this is Report || this is ReportConcern || this is ReportSchool || this is SignIn || this is SignUp
 
     /**
      * Screens that ask a visitor to sign in, and open again once they have: a Gist, or a
@@ -137,6 +159,15 @@ enum class Tab(val root: Route) {
  * Link panel opens over it, with those words ready to carry the link.
  */
 data class ComposeDraft(val text: String, val start: Int, val end: Int)
+
+/** What the Add a school form starts with: the place and name searched for (`/schools/new?…`). */
+data class SchoolPrefill(
+    val country: String? = null,
+    val state: String? = null,
+    val lga: String? = null,
+    val town: String? = null,
+    val name: String? = null,
+)
 
 /** A route on a stack, with the view models its screen made; they go when it is popped. */
 class Entry(val route: Route) : ViewModelStoreOwner {

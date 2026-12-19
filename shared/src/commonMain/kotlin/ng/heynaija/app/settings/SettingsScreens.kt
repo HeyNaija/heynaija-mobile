@@ -45,6 +45,7 @@ import ng.heynaija.app.nav.Route
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.reasonOf
+import ng.heynaija.app.schools.SchoolsSettingsSection
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.ThemeChoice
 import ng.heynaija.app.ui.Card
@@ -98,6 +99,8 @@ fun SettingsScreen() {
                 Group(buildList {
                     add { MenuRow("Edit profile", Icons.User) { app.navigator.push(Route.EditProfile) } }
                     add { MenuRow("Bookmarks", Icons.Bookmark) { app.navigator.push(Route.Bookmarks) } }
+                    // Find your set (ADR 0050): only while its flag is on for them, as the web's account menu.
+                    if (app.me?.has("findYourSet") == true) add { MenuRow("Find your set", Icons.School) { app.navigator.push(Route.Schools) } }
                     add { MenuRow("Notifications", Icons.Bell) { app.navigator.push(Route.NotificationSettings) } }
                     // Only adults are ever shown posts marked sensitive, or may mark one (ADR 0020).
                     if (app.me?.sensitive?.adult == true) add { MenuRow("Sensitive content", Icons.Sensitive) { app.navigator.push(Route.SensitiveSettings) } }
@@ -108,6 +111,8 @@ fun SettingsScreen() {
                     SectionTitle("GAMES ON YOUR PROFILE")
                     Group(listOf { GamesOnProfileSwitch() })
                 }
+                // Your schools and who can find you at each, as on the web's Settings.
+                SchoolsSettingsSection()
             }
             // As on the web's Settings, and kept on this phone only (ThemeSetting). It applies at once.
             SectionTitle("THEME")

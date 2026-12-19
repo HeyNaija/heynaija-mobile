@@ -933,15 +933,19 @@ fun muteOrBlock(app: AppState, handle: String, block: Boolean) {
     }
 }
 
-/** A yes-or-no question before something that cannot be taken back. [dismiss] is the way out, "Cancel" unless that would read wrong. */
+/**
+ * A yes-or-no question before something that cannot be taken back. [dismiss] is the way out, "Cancel"
+ * unless that would read wrong. [danger] draws [action] in the danger colour; false for a step that
+ * can be undone, as the web's secondary buttons are.
+ */
 @Composable
-fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") {
+fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel", danger: Boolean = true) {
     val colors = HeyNaija.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = colors.danger) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = if (danger) colors.danger else colors.accentStrong) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss, color = colors.ink) } },
         containerColor = colors.surface,
         shape = Radii.card,

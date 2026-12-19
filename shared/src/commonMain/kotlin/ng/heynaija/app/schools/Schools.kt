@@ -1,0 +1,312 @@
+package ng.heynaija.app.schools
+
+import kotlin.time.Clock
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.FINDABLE_ONLY_ME
+import ng.heynaija.app.api.FINDABLE_SCHOOL
+import ng.heynaija.app.api.FINDABLE_YEARS
+import ng.heynaija.app.api.NotificationSchool
+import ng.heynaija.app.api.People
+import ng.heynaija.app.api.PeopleList
+import ng.heynaija.app.api.SchoolEntry
+import ng.heynaija.app.api.SchoolPlace
+import ng.heynaija.app.api.SchoolResult
+import ng.heynaija.app.platform.CountryNames
+import ng.heynaija.app.platform.of
+import kotlinx.serialization.json.JsonPrimitive
+
+// Find your set (ADR 0050 and 0051 in the web repository): the words the screens
+// show, after apps/web/lib/schools.ts and the web's school pages. Nothing here
+// talks to the API, so the tests can read it.
+
+/** What a member is told when a link leads to Find your set and it is not open to them. */
+const val FIND_YOUR_SET_NOT_OPEN = "Find your set is not open to you yet."
+
+/** The kinds of school, in the web's order, with their names. */
+val SCHOOL_KINDS = listOf(
+    "secondary_school" to "Secondary school",
+    "university" to "University",
+    "polytechnic" to "Polytechnic",
+    "college_of_education" to "College of education",
+)
+
+fun kindLabel(kind: String): String = SCHOOL_KINDS.firstOrNull { it.first == kind }?.second ?: "School"
+
+/** One answer to "Who can find you here". */
+data class FindableChoice(val value: String, val label: String, val hint: String)
+
+/** Only me first: every school a member adds is private to them until they choose otherwise. */
+val FINDABLE_CHOICES = listOf(
+    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here."),
+    FindableChoice(FINDABLE_YEARS, "My years", "Members who were here in any of your years, once they add the school too."),
+    FindableChoice(FINDABLE_SCHOOL, "Anyone from this school", "Any member who adds this school, whatever their years."),
+)
+
+fun findableLabel(value: String): String = FINDABLE_CHOICES.firstOrNull { it.value == value }?.label ?: "Only me"
+
+/** "Is it still open?", as the Add a school form asks it. */
+val OPERATING_CHOICES = listOf(
+    "open" to "Yes, it is still open",
+    "closed" to "No, it has closed",
+    "unknown" to "I am not sure",
+)
+
+/** The earliest year anyone may give. */
+const val FIRST_SCHOOL_YEAR = 1900
+
+/** How far ahead a university's last year may be, for members still there. */
+const val YEARS_AHEAD = 7
+
+const val SCHOOL_NAME_MAX = 120
+const val SCHOOL_TOWN_MAX = 60
+const val SCHOOL_LANDMARK_MAX = 80
+const val OTHER_NAMES_MAX = 400
+
+/** How many people each list shows on a school's page; the rest are on the list's own screen. */
+const val FIRST_FEW = 5
+
+/** This year in Nigeria, for the year fields' limits. */
+fun lagosYear(): Int = Clock.System.now().toLocalDateTime(TimeZone.of("Africa/Lagos")).year
+
+/** "1,234": a number as the web writes it in en-NG. */
+fun grouped(n: Int): String {
+    val digits = kotlin.math.abs(n).toString()
+    val withCommas = digits.reversed().chunked(3).joinToString(",").reversed()
+    return if (n < 0) "-$withCommas" else withCommas
+}
+
+/** "3 people", "A few people" or "No one yet". */
+fun peopleText(people: People): String = when (people) {
+    People.AFew -> "A few people"
+    is People.Count -> if (people.number == 0) "No one yet" else "${grouped(people.number)} people"
+}
+
+/** "2003–2009", with "(left early)" when they did. */
+fun yearsText(startYear: Int, endYear: Int, leftEarly: Boolean): String {
+    val years = if (startYear == endYear) "$startYear" else "$startYear–$endYear"
+    return if (leftEarly) "$years (left early)" else years
+}
+
+fun yearsText(entry: SchoolEntry): String = yearsText(entry.startYear, entry.endYear, entry.leftEarly)
+
+/** "From 1976", "Until 1975", "1976–2003", or null when the years are not known. */
+fun spanText(from: Int?, to: Int?): String? = when {
+    from != null && to != null -> if (from == to) "$from" else "$from–$to"
+    from != null -> "From $from"
+    to != null -> "Until $to"
+    else -> null
+}
+
+/** "Closed in 2011", or "Closed" when the year is not known. */
+fun closedText(year: Int?): String = if (year != null) "Closed in $year" else "Closed"
+
+/** "Eleyi, Ife Central, Osun" in Nigeria; "Accra, Ghana" abroad. A town named like its LGA says it once. */
+fun placeText(place: SchoolPlace, countries: CountryNames): String {
+    val parts = if (place.country == "NG") listOf(place.town, place.lgaName, place.stateName) else listOf(place.town, countries.of(place.country))
+    return parts.filterNotNull().filter { it.isNotBlank() }.distinct().joinToString(", ")
+}
+
+/** What a school's line under its name says: its kind, place, and when it closed. */
+fun aboutLine(kind: String, place: SchoolPlace?, operating: String, closedYear: Int?, countries: CountryNames): String =
+    listOfNotNull(kindLabel(kind), place?.let { placeText(it, countries) }, if (operating == "closed") closedText(closedYear) else null)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+/** How many have added a school, in the year searched for or ever. The count never includes you, so one of yours says "else". */
+fun resultPeople(school: SchoolResult, year: Int?): String {
+    val others = if (school.mine) " besides you" else ""
+    val none = school.people.none
+    return if (year != null) {
+        if (none) "No one${if (school.mine) " else" else ""} from $year yet" else "${peopleText(school.people)} from $year$others"
+    } else {
+        if (none) "No one${if (school.mine) " else" else ""} has added it yet" else "${peopleText(school.people)}$others added it"
+    }
+}
+
+/** The lists a member gets at a school: no set if they left early, the rest of the school only if they let all of it find them. */
+fun peopleListsFor(leftEarly: Boolean, findable: String): List<PeopleList> = PeopleList.entries.filter {
+    when (it) {
+        PeopleList.Set -> !leftEarly
+        PeopleList.School -> findable == FINDABLE_SCHOOL
+        PeopleList.Years -> true
+    }
+}
+
+/** A list's heading. */
+fun peopleListTitle(list: PeopleList, endYear: Int): String = when (list) {
+    PeopleList.Set -> "Your $endYear set"
+    PeopleList.Years -> "Around your years"
+    PeopleList.School -> "Others from this school"
+}
+
+/** What a list says about itself under its heading. */
+fun peopleListHint(list: PeopleList): String = when (list) {
+    PeopleList.Set -> "People who finished the same year as you."
+    PeopleList.Years -> "Your seniors and juniors: people who were here in some of your years."
+    PeopleList.School -> "People from other years who also let anyone from this school find them."
+}
+
+/** What an empty list says. */
+fun emptyPeopleText(list: PeopleList, endYear: Int): String = when (list) {
+    PeopleList.Set -> "Nobody from your $endYear set can be shown yet. People show here once they add this school and let their years find them."
+    PeopleList.Years -> "Nobody around your years can be shown yet. People show here once they add this school and let their years find them."
+    PeopleList.School -> "Nobody from other years can be shown yet."
+}
+
+/** The button under a list's first few: "See all 12 from your 2009 set". */
+fun seeAllText(list: PeopleList, total: Int?, endYear: Int): String {
+    val who = when (list) {
+        PeopleList.Set -> "from your $endYear set"
+        PeopleList.Years -> "around your years"
+        PeopleList.School -> "from other years"
+    }
+    return if (total != null) "See all ${grouped(total)} $who" else "See all $who"
+}
+
+/** How many a whole list has: "1 person" or "12 people". */
+fun totalText(total: Int): String = if (total == 1) "1 person" else "${grouped(total)} people"
+
+/** While a member chose Only me at a school: how many from their set and their years added it, and why they see no names. */
+fun onlyMeText(set: People?, years: People, endYear: Int): String {
+    val parts = listOfNotNull(
+        set?.takeIf { !it.none }?.let { "${peopleText(it)} from your $endYear set" },
+        years.takeIf { !it.none }?.let { "${peopleText(it)} from around your years" },
+    )
+    val counts = if (parts.isEmpty()) "Nobody from your years has added this school yet." else parts.joinToString(" and ") + " added this school."
+    return "$counts You chose Only me here, so you see who they are only once you let them see you too."
+}
+
+/** "You hid 2 people from your lists here." */
+fun hiddenText(hidden: Int): String = "You hid ${if (hidden == 1) "1 person" else "${grouped(hidden)} people"} from your lists here."
+
+/** The button after [hiddenText]. */
+fun showAgainText(hidden: Int): String = if (hidden == 1) "Show them again" else "Show them all again"
+
+/** The note after "I don't know this person". */
+fun justHidText(handle: String): String = "@$handle is hidden from your lists at this school. Nobody is told."
+
+/** How many members have added a school, under Members from this school. */
+fun membersText(people: People, mine: Boolean): String = when {
+    people.none -> if (mine) "No one else has added it yet." else "No one has added it yet."
+    else -> "${peopleText(people)} ${if (mine) "besides you have" else "have"} added it."
+}
+
+/** "Opened in 1976 · Still open", or null when neither is known. */
+fun aboutYearsText(openedYear: Int?, operating: String, closedYear: Int?): String? = listOfNotNull(
+    openedYear?.let { "Opened in $it" },
+    when (operating) {
+        "open" -> "Still open"
+        "closed" -> closedText(closedYear)
+        else -> null
+    },
+).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+/** A place under About this school: "Eleyi, Ife Central, Osun · near the old market · From 1980". */
+fun placeLine(place: SchoolPlace, countries: CountryNames): String =
+    listOfNotNull(placeText(place, countries), place.landmark?.takeIf { it.isNotBlank() }?.let { "near $it" }, spanText(place.fromYear, place.toYear))
+        .joinToString(" · ")
+
+/** Under a follow from someone at a school you share: "From your 2009 set at …". */
+fun schoolTieText(school: NotificationSchool): String = when (school.tie) {
+    "set" -> if (school.year != null) "From your ${school.year} set at ${school.name}" else "From around your years at ${school.name}"
+    "years" -> "From around your years at ${school.name}"
+    else -> "From ${school.name}"
+}
+
+/** Every country but Nigeria, by name, as the place pickers list them. */
+fun countryChoices(codes: List<String>, names: CountryNames): List<Pair<String, String>> =
+    codes.filter { it != "NG" }.map { it to names.of(it) }.sortedWith(compareBy({ sortKey(it.second) }, { it.second }))
+
+/**
+ * A name as English orders it: "Åland Islands" with the As and "Côte d’Ivoire"
+ * with the Cs, as the web's `localeCompare(…, 'en')` puts them.
+ */
+fun sortKey(name: String): String = buildString(name.length) {
+    for (c in name.lowercase()) append(
+        when (c) {
+            'à', 'á', 'â', 'ã', 'ä', 'å', 'ā' -> 'a'
+            'ç' -> 'c'
+            'è', 'é', 'ê', 'ë' -> 'e'
+            'ì', 'í', 'î', 'ï' -> 'i'
+            'ñ' -> 'n'
+            'ò', 'ó', 'ô', 'õ', 'ö', 'ø' -> 'o'
+            'ù', 'ú', 'û', 'ü' -> 'u'
+            'ý', 'ÿ' -> 'y'
+            else -> c
+        },
+    )
+}
+
+private val YEAR = Regex("^\\d{4}$")
+
+/** A year typed in a field, or null when it is empty or not four digits. */
+fun yearOf(text: String): Int? = text.trim().takeIf { YEAR.matches(it) }?.toInt()
+
+/** What a year field keeps of what is typed: digits only, four at most. */
+fun yearInput(text: String): String = text.filter { it in '0'..'9' }.take(4)
+
+/** The words when a member has not given both years. */
+const val YEARS_NEEDED = "Give the year you started and the year you finished, like 2003 and 2009."
+
+/**
+ * Whether the API said Find your set is not open to this member: 404 without a code
+ * (the flag is off, so the route is not there) or 403 `adults_only`.
+ */
+fun schoolsClosed(e: Throwable): Boolean =
+    e is ApiException && ((e.status == 404 && e.code == null) || (e.status == 403 && e.code == "adults_only"))
+
+/** A 404 for a school that is not there. */
+fun schoolMissing(e: Throwable): Boolean = e is ApiException && e.status == 404 && e.code == "not_found"
+
+/**
+ * The API's words for a refusal, or [fallback] when it gave none a member can act on
+ * (an input check's report starts with ✖), as the web's `refusalOf`.
+ */
+fun refusalWords(e: Throwable, fallback: String): String {
+    val api = e as? ApiException ?: return fallback
+    val given = api.details?.get("message") as? JsonPrimitive
+    val words = api.message
+    return if (api.status in 400..499 && given != null && words != null && words.isNotBlank() && !words.startsWith("✖")) words else fallback
+}
+
+/** What a screen says when Find your set is not open to the member: the API's words, when it gave a reason. */
+fun closedWords(e: Throwable): String = (e as? ApiException)?.takeIf { it.code == "adults_only" }?.message ?: FIND_YOUR_SET_NOT_OPEN
+
+/** A note a screen shows once, after something done on another screen: its words, and the change it is about, if any. */
+data class SchoolNote(val text: String, val changeId: String? = null)
+
+/** Where a note is left: Find your set, a school's page, or its History. */
+object NoteAt {
+    const val FIND_YOUR_SET = "find-your-set"
+    fun school(slug: String) = "school:$slug"
+    fun history(slug: String) = "history:$slug"
+}
+
+/**
+ * What changes the member's schools elsewhere in the app, for the screens that show
+ * them (Find your set, Settings, a school's page and its History): a school added,
+ * changed, removed or corrected. A note is left for the screen named by `at`, which
+ * says it once it is shown again ("Removed from your schools.").
+ */
+class SchoolChanges {
+    private val _changed = MutableSharedFlow<Any>(extraBufferCapacity = 8)
+
+    /** Each change, as who made it: the view model that passed itself as `from`, or Unit. */
+    val changed: SharedFlow<Any> = _changed.asSharedFlow()
+
+    private val notes = mutableMapOf<String, SchoolNote>()
+
+    /** Something changed. [from]: the screen that changed it, which has already redrawn itself. */
+    fun changed(note: String? = null, at: String = NoteAt.FIND_YOUR_SET, changeId: String? = null, from: Any? = null) {
+        if (note != null) notes[at] = SchoolNote(note, changeId)
+        _changed.tryEmit(from ?: Unit)
+    }
+
+    /** The note left for the screen at [at], once. */
+    fun takeNote(at: String = NoteAt.FIND_YOUR_SET): SchoolNote? = notes.remove(at)
+}

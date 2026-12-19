@@ -1,0 +1,191 @@
+package ng.heynaija.app.schools
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.FINDABLE_ONLY_ME
+import ng.heynaija.app.api.FINDABLE_SCHOOL
+import ng.heynaija.app.api.FINDABLE_YEARS
+import ng.heynaija.app.api.NotificationSchool
+import ng.heynaija.app.api.People
+import ng.heynaija.app.api.PeopleList
+import ng.heynaija.app.api.SchoolPlace
+import ng.heynaija.app.api.SchoolResult
+import ng.heynaija.app.platform.CountryNames
+
+class SchoolsTest {
+    private val countries = CountryNames { code -> mapOf("GH" to "Ghana", "GB" to "United Kingdom", "AX" to "Åland Islands", "CI" to "Côte d’Ivoire")[code] }
+
+    @Test
+    fun countsSayAFewForOneOrTwoAndNeverInventANumber() {
+        assertEquals("A few people", peopleText(People.AFew))
+        assertEquals("No one yet", peopleText(People.None))
+        assertEquals("3 people", peopleText(People.Count(3)))
+        assertEquals("1,234 people", peopleText(People.Count(1234)))
+        assertEquals("1,234,567", grouped(1234567))
+        assertEquals("999", grouped(999))
+    }
+
+    @Test
+    fun yearsReadAsTheWebWritesThem() {
+        assertEquals("2003–2009", yearsText(2003, 2009, leftEarly = false))
+        assertEquals("2009", yearsText(2009, 2009, leftEarly = false))
+        assertEquals("2003–2006 (left early)", yearsText(2003, 2006, leftEarly = true))
+        assertEquals("1976–2003", spanText(1976, 2003))
+        assertEquals("From 1976", spanText(1976, null))
+        assertEquals("Until 1975", spanText(null, 1975))
+        assertEquals("1990", spanText(1990, 1990))
+        assertNull(spanText(null, null))
+        assertEquals("Closed in 2011", closedText(2011))
+        assertEquals("Closed", closedText(null))
+        assertEquals("Opened in 1976 · Still open", aboutYearsText(1976, "open", null))
+        assertEquals("Closed in 2011", aboutYearsText(null, "closed", 2011))
+        assertNull(aboutYearsText(null, "unknown", null))
+    }
+
+    @Test
+    fun aYearFieldKeepsFourDigits() {
+        assertEquals("2009", yearInput("2009"))
+        assertEquals("2009", yearInput("20a09 "))
+        assertEquals("2009", yearInput("200912"))
+        assertEquals(2009, yearOf(" 2009 "))
+        assertNull(yearOf("209"))
+        assertNull(yearOf(""))
+    }
+
+    @Test
+    fun placesReadAsTheWebWritesThem() {
+        val ng = SchoolPlace(country = "NG", state = "osun", lga = "ife-central", town = "Eleyi", stateName = "Osun", lgaName = "Ife Central")
+        assertEquals("Eleyi, Ife Central, Osun", placeText(ng, countries))
+        // A town named like its LGA says it once.
+        assertEquals("Ife Central, Osun", placeText(ng.copy(town = "Ife Central"), countries))
+        assertEquals("Osun", placeText(ng.copy(town = "", lgaName = null), countries))
+        assertEquals("Accra, Ghana", placeText(SchoolPlace(country = "GH", town = "Accra"), countries))
+        // A code the phone has no name for shows as the code, as on the web.
+        assertEquals("Somewhere, ZZ", placeText(SchoolPlace(country = "ZZ", town = "Somewhere"), countries))
+        assertEquals(
+            "Eleyi, Ife Central, Osun · near the old market · From 1980",
+            placeLine(ng.copy(landmark = "the old market", fromYear = 1980), countries),
+        )
+        assertEquals("Secondary school · Eleyi, Ife Central, Osun · Closed in 2011", aboutLine("secondary_school", ng, "closed", 2011, countries))
+        assertEquals("University", aboutLine("university", null, "open", null, countries))
+    }
+
+    @Test
+    fun countriesAreInEnglishOrderWithoutNigeria() {
+        val choices = countryChoices(listOf("NG", "GH", "GB", "AX", "CI"), countries)
+        assertEquals(listOf("AX", "CI", "GH", "GB"), choices.map { it.first })
+        assertEquals("Åland Islands", choices.first().second)
+    }
+
+    @Test
+    fun searchResultsCountOthersAndNeverYou() {
+        val school = SchoolResult(slug = "sda", name = "SDA Eleyi", people = People.Count(12))
+        assertEquals("12 people added it", resultPeople(school, null))
+        assertEquals("12 people from 2009", resultPeople(school, 2009))
+        assertEquals("A few people besides you added it", resultPeople(school.copy(people = People.AFew, mine = true), null))
+        assertEquals("A few people from 2009 besides you", resultPeople(school.copy(people = People.AFew, mine = true), 2009))
+        assertEquals("No one has added it yet", resultPeople(school.copy(people = People.None), null))
+        assertEquals("No one else has added it yet", resultPeople(school.copy(people = People.None, mine = true), null))
+        assertEquals("No one from 2009 yet", resultPeople(school.copy(people = People.None), 2009))
+        assertEquals("No one else from 2009 yet", resultPeople(school.copy(people = People.None, mine = true), 2009))
+        assertEquals("No one has added it yet.", membersText(People.None, mine = false))
+        assertEquals("No one else has added it yet.", membersText(People.None, mine = true))
+        assertEquals("A few people besides you have added it.", membersText(People.AFew, mine = true))
+        assertEquals("40 people have added it.", membersText(People.Count(40), mine = false))
+    }
+
+    @Test
+    fun theListsAMemberGetsFollowTheirEntry() {
+        // Everyone gets Around your years; the set only if they finished; the rest of the school only if they let all of it find them.
+        assertEquals(listOf(PeopleList.Set, PeopleList.Years), peopleListsFor(leftEarly = false, findable = FINDABLE_YEARS))
+        assertEquals(listOf(PeopleList.Years), peopleListsFor(leftEarly = true, findable = FINDABLE_YEARS))
+        assertEquals(listOf(PeopleList.Set, PeopleList.Years, PeopleList.School), peopleListsFor(leftEarly = false, findable = FINDABLE_SCHOOL))
+        assertEquals(listOf(PeopleList.Years, PeopleList.School), peopleListsFor(leftEarly = true, findable = FINDABLE_SCHOOL))
+        assertEquals(listOf(PeopleList.Set, PeopleList.Years), peopleListsFor(leftEarly = false, findable = FINDABLE_ONLY_ME))
+    }
+
+    @Test
+    fun theListsSayWhoTheyAre() {
+        assertEquals("Your 2009 set", peopleListTitle(PeopleList.Set, 2009))
+        assertEquals("Around your years", peopleListTitle(PeopleList.Years, 2009))
+        assertEquals("Others from this school", peopleListTitle(PeopleList.School, 2009))
+        assertEquals("See all 12 from your 2009 set", seeAllText(PeopleList.Set, 12, 2009))
+        assertEquals("See all 1,200 around your years", seeAllText(PeopleList.Years, 1200, 2009))
+        assertEquals("See all from other years", seeAllText(PeopleList.School, null, 2009))
+        assertEquals("1 person", totalText(1))
+        assertEquals("30 people", totalText(30))
+        assertTrue(emptyPeopleText(PeopleList.Set, 2009).startsWith("Nobody from your 2009 set can be shown yet."))
+        assertEquals("You hid 1 person from your lists here.", hiddenText(1))
+        assertEquals("You hid 3 people from your lists here.", hiddenText(3))
+        assertEquals("Show them again", showAgainText(1))
+        assertEquals("Show them all again", showAgainText(3))
+        assertEquals("@bayo is hidden from your lists at this school. Nobody is told.", justHidText("bayo"))
+    }
+
+    @Test
+    fun onlyMeSaysHowManyWithoutNames() {
+        val tail = " You chose Only me here, so you see who they are only once you let them see you too."
+        assertEquals("A few people from your 2009 set and 4 people from around your years added this school.$tail", onlyMeText(People.AFew, People.Count(4), 2009))
+        assertEquals("4 people from around your years added this school.$tail", onlyMeText(null, People.Count(4), 2009))
+        assertEquals("A few people from your 2009 set added this school.$tail", onlyMeText(People.AFew, People.None, 2009))
+        assertEquals("Nobody from your years has added this school yet.$tail", onlyMeText(People.None, People.None, 2009))
+    }
+
+    @Test
+    fun aFollowSaysTheTieAtTheSchool() {
+        assertEquals("From your 2009 set at SDA Eleyi", schoolTieText(NotificationSchool("sda", "SDA Eleyi", "set", 2009)))
+        assertEquals("From around your years at SDA Eleyi", schoolTieText(NotificationSchool("sda", "SDA Eleyi", "years", null)))
+        assertEquals("From SDA Eleyi", schoolTieText(NotificationSchool("sda", "SDA Eleyi", "school", null)))
+        // A tie this app does not know yet reads as the school alone.
+        assertEquals("From SDA Eleyi", schoolTieText(NotificationSchool("sda", "SDA Eleyi", "something_new", null)))
+    }
+
+    @Test
+    fun theWordsForChoicesAndKinds() {
+        assertEquals(listOf("Only me", "My years", "Anyone from this school"), FINDABLE_CHOICES.map { it.label })
+        assertEquals("Only me", findableLabel(FINDABLE_ONLY_ME))
+        assertEquals("Anyone from this school", findableLabel(FINDABLE_SCHOOL))
+        assertEquals("College of education", kindLabel("college_of_education"))
+        assertEquals("School", kindLabel("something_new"))
+    }
+
+    @Test
+    fun refusalsAreTheApisWordsUnlessTheyAreAnInputCheck() {
+        fun refusal(status: Int, code: String?, message: String?) =
+            ApiException(status, code, message, buildJsonObject { if (message != null) put("message", message); if (code != null) put("code", code) })
+        assertEquals(
+            "You can add 3 new schools a month.",
+            refusalWords(refusal(429, "too_many_new_schools", "You can add 3 new schools a month."), "Could not add it. Check each field."),
+        )
+        assertEquals("Could not add it. Check each field.", refusalWords(refusal(400, null, "✖ Invalid input"), "Could not add it. Check each field."))
+        assertEquals("Could not add it. Check each field.", refusalWords(ApiException(400, null, null), "Could not add it. Check each field."))
+        assertEquals("Fallback", refusalWords(IllegalStateException("x"), "Fallback"))
+        // Find your set is not open: the flag is off (a 404 with no code), or the member is under 18.
+        assertTrue(schoolsClosed(ApiException(404, null, "Cannot GET /v1/me/schools")))
+        assertTrue(schoolsClosed(refusal(403, "adults_only", "Find your set is for members aged 18 and over.")))
+        assertFalse(schoolsClosed(refusal(404, "not_found", "No such school.")))
+        assertTrue(schoolMissing(refusal(404, "not_found", "No such school.")))
+        assertEquals("Find your set is for members aged 18 and over.", closedWords(refusal(403, "adults_only", "Find your set is for members aged 18 and over.")))
+        assertEquals(FIND_YOUR_SET_NOT_OPEN, closedWords(ApiException(404, null, null)))
+    }
+
+    @Test
+    fun aRemovedSchoolLeavesANoteForFindYourSetOnce() {
+        val changes = SchoolChanges()
+        assertNull(changes.takeNote())
+        changes.changed(note = "Removed from your schools.")
+        changes.changed()
+        changes.changed(note = "Your change is live.", at = NoteAt.history("sda"), changeId = "c1")
+        assertEquals("Removed from your schools.", changes.takeNote()?.text)
+        assertNull(changes.takeNote())
+        assertNull(changes.takeNote(NoteAt.history("other")))
+        assertEquals(SchoolNote("Your change is live.", "c1"), changes.takeNote(NoteAt.history("sda")))
+        assertNull(changes.takeNote(NoteAt.history("sda")))
+    }
+}

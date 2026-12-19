@@ -45,6 +45,20 @@ object Icons {
         "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
         "M12 17h.01",
     )
+    // Find your set (ADR 0050 in the web repository): the web's SchoolIcon.
+    val School = lucide(
+        "graduation-cap",
+        "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z",
+        "M22 10v6",
+        "M6 12.5V16a6 3 0 0 0 12 0v-3.5",
+    )
+    // A school's History (Find your set, ADR 0052): the web's HistoryIcon.
+    val History = lucide(
+        "history",
+        "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
+        "M3 3v5h5",
+        "M12 7v5l4 2",
+    )
     val ExternalLink = lucide(
         "external-link",
         "M15 3h6v6",

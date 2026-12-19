@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import ng.heynaija.app.api.FollowList
+import ng.heynaija.app.api.PeopleList
 import ng.heynaija.app.gistLink
 
 class LinksTest {
@@ -192,6 +193,14 @@ class LinksTest {
         "/promises/[leader]" to "browser",
         "/report" to "browser",
         "/rules" to "browser",
+        // Find your set (ADR 0050 to 0052): every page has a screen.
+        "/schools" to "app",
+        "/schools/[slug]" to "app",
+        "/schools/[slug]/change" to "app",
+        "/schools/[slug]/history" to "app",
+        "/schools/[slug]/people/[list]" to "app",
+        "/schools/[slug]/same" to "app",
+        "/schools/new" to "app",
         "/search" to "app",
         "/settings" to "app",
         "/settings/delete" to "app",
@@ -220,6 +229,7 @@ class LinksTest {
         .replace("[id]", post).replace("[slug]", "lagos-tech").replace("[handle]", "ada")
         .replace("[tag]", "jollof").replace("[number]", "42").replace("[reason]", "owner")
         .replace("[source]", "constitution").replace("[unit]", "134").replace("[leader]", "yaradua")
+        .replace("[list]", "set")
 
     @Test
     fun everyPageOfTheSiteOpensItsScreenOrTheBrowser() {
@@ -248,6 +258,61 @@ class LinksTest {
         assertEquals(LinkTarget.Browser, linkTarget("/p/$post/votes"))
         assertEquals(Route.Home, routeOf("$web/?feed=discover", web))
         assertEquals(Route.Home, routeOf(web, web))
+    }
+
+    @Test
+    fun findYourSetPagesOpenTheirScreens() {
+        assertEquals(Route.Schools, routeOf("/schools", web))
+        assertEquals(Route.Schools, routeOf("$web/schools/?removed=1", web))
+        assertEquals(Route.AddSchool(), routeOf("/schools/new", web))
+        assertEquals(
+            Route.AddSchool(SchoolPrefill(country = "NG", state = "osun", lga = "ife-central", town = "Eleyi", name = "SDA & Grammar")),
+            routeOf("/schools/new?country=NG&state=osun&lga=ife-central&town=Eleyi&name=SDA+%26+Grammar", web),
+        )
+        // Empty or over-long values are left out, as the web leaves them.
+        assertEquals(Route.AddSchool(SchoolPrefill(town = "Accra")), routeOf("/schools/new?town=Accra&name=&q=${"x".repeat(121)}", web))
+        assertEquals(Route.AddSchool(), routeOf("/schools/new?name=${"x".repeat(121)}", web))
+        assertEquals(Route.School("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife", web))
+        assertEquals(Route.School("sda-eleyi-ife", year = 2009), routeOf("/schools/sda-eleyi-ife?year=2009", web))
+        assertEquals(Route.School("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife?year=09", web))
+        assertEquals(Route.School("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife?added=1#people", web))
+        assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.Set), routeOf("/schools/sda-eleyi-ife/people/set", web))
+        assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.Years), routeOf("/schools/sda-eleyi-ife/people/years?cursor=abc", web))
+        assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.School), routeOf("/schools/sda-eleyi-ife/people/school", web))
+        assertNull(routeOf("/schools/sda-eleyi-ife/people/everyone", web))
+        assertNull(routeOf("/schools/sda-eleyi-ife/people", web))
+        assertNull(routeOf("/schools/Not_A_Slug", web))
+        assertNull(routeOf("/schools/${"a".repeat(81)}", web))
+        // Correcting a school (step 3). History's page and notes are the website's; the app pages as you scroll.
+        assertEquals(Route.SchoolHistory("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife/history", web))
+        assertEquals(Route.SchoolHistory("sda-eleyi-ife"), routeOf("$web/schools/sda-eleyi-ife/history?done=answer&status=live&change=abc#change-abc", web))
+        assertEquals(Route.SuggestSchoolChange("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife/change", web))
+        assertEquals(Route.SameSchool("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife/same", web))
+        assertEquals(Route.SameSchool("sda-eleyi-ife", "SDA & co"), routeOf("/schools/sda-eleyi-ife/same?q=+SDA+%26+co+", web))
+        // Sent with no name, the web searches every school there.
+        assertEquals(Route.SameSchool("sda-eleyi-ife", ""), routeOf("/schools/sda-eleyi-ife/same?q=", web))
+        assertNull(routeOf("/schools/sda-eleyi-ife/history/more", web))
+        assertNull(routeOf("/schools/sda-eleyi-ife/merge", web))
+        // Report this school; reports of anything else stay on the website.
+        assertEquals(Route.ReportSchool("sda-eleyi-ife"), routeOf("/report?school=sda-eleyi-ife", web))
+        assertNull(routeOf("/report?school=sda-eleyi-ife&post=abc", web))
+        assertNull(routeOf("/report?school=Not_A_Slug", web))
+        assertNull(routeOf("/report", web))
+        assertNull(routeOf("/report?member=ada", web))
+    }
+
+    @Test
+    fun findYourSetNeedsAnAccount() {
+        assertTrue(Route.Schools.schoolsLink && Route.Schools.needsAccount)
+        assertTrue(Route.AddSchool().schoolsLink && Route.AddSchool().needsAccount)
+        assertTrue(Route.School("sda").schoolsLink && Route.School("sda").needsAccount)
+        assertTrue(Route.SchoolPeople("sda", PeopleList.Set).schoolsLink)
+        assertTrue(Route.SchoolHistory("sda").schoolsLink && Route.SchoolHistory("sda").needsAccount)
+        assertTrue(Route.SuggestSchoolChange("sda").schoolsLink)
+        assertTrue(Route.SameSchool("sda").schoolsLink)
+        assertTrue(Route.ReportSchool("sda").schoolsLink && Route.ReportSchool("sda").needsAccount)
+        assertFalse(Route.Games.schoolsLink)
+        assertFalse(Route.Bookmarks.schoolsLink)
     }
 
     @Test
