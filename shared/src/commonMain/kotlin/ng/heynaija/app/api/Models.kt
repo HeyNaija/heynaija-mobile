@@ -527,6 +527,11 @@ data class Notification(
     val game: NotificationGame? = null,
     /** gist_reminder: the Gist the member asked to be reminded of, as it is now. */
     val gist: NotificationGist? = null,
+    /**
+     * follow: a school the follower and the member share (Find your set, ADR 0051 in the
+     * web repository), while it is still one of the member's and the feature is on for them.
+     */
+    val school: NotificationSchool? = null,
 )
 
 @Serializable
