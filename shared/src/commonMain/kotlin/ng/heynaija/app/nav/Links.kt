@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ng.heynaija.app.api.FollowList
+import ng.heynaija.app.api.PeopleList
 import ng.heynaija.app.games.chess.LICHESS_RETURN_HOST
 import ng.heynaija.app.games.chess.LICHESS_RETURN_SCHEME
 
@@ -141,6 +142,8 @@ private fun screenOf(parts: List<String>, query: Map<String, String>): Route? = 
         FollowList.entries.firstOrNull { it.page == parts[2] }?.let { Route.Follows(parts[1].lowercase(), it) }
     parts.size == 2 && parts[0] == "c" && Regex("^[a-z0-9]+(-[a-z0-9]+)*$").matches(parts[1]) -> Route.Community(parts[1])
     parts.firstOrNull() == "games" -> gamesRoute(parts.drop(1), query)
+    parts.firstOrNull() == "schools" -> schoolsRoute(parts.drop(1), query)
+    parts == listOf("report") -> reportRoute(query)
     else -> null
 }
 
@@ -182,6 +185,60 @@ private fun gamesRoute(parts: List<String>, query: Map<String, String>): Route? 
     else -> null
 }
 
+/** A school's slug, as its address has it. */
+private val SCHOOL_SLUG = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
+
+/**
+ * Find your set's pages (ADR 0050 and 0051 in the web repository): the search and your
+ * schools, adding a school (with the place and name searched for), a school's page
+ * (with the year searched for), its lists of people, and correcting it: its
+ * History, Suggest a change, and Same school as another? (with the name searched for).
+ * Whether the member has Find your set is checked where the link is opened
+ * (AppState.openLink), not here.
+ */
+private fun schoolsRoute(parts: List<String>, query: Map<String, String>): Route? {
+    val slug = parts.getOrNull(0)?.takeIf { it.length <= 80 && SCHOOL_SLUG.matches(it) }
+    return when {
+        parts.isEmpty() -> Route.Schools
+        parts == listOf("new") -> Route.AddSchool(
+            SchoolPrefill(
+                country = prefilled(query, "country"),
+                state = prefilled(query, "state"),
+                lga = prefilled(query, "lga"),
+                town = prefilled(query, "town"),
+                name = prefilled(query, "name"),
+            ),
+        )
+        slug == null -> null
+        parts.size == 1 -> Route.School(slug, year = query["year"]?.takeIf { Regex("^\\d{4}$").matches(it) }?.toInt())
+        parts.size == 3 && parts[1] == "people" -> PeopleList.of(parts[2])?.let { Route.SchoolPeople(slug, it) }
+        // Correcting a school (ADR 0052). History's ?cursor= and its notes are the website's; the app pages as you scroll.
+        parts == listOf(slug, "history") -> Route.SchoolHistory(slug)
+        parts == listOf(slug, "change") -> Route.SuggestSchoolChange(slug)
+        parts == listOf(slug, "same") -> Route.SameSchool(slug, query["q"]?.let(::queryValue)?.trim()?.take(SCHOOL_SEARCH_MAX))
+        else -> null
+    }
+}
+
+/** The longest name a search sends, as the web's SCHOOL_NAME_MAX. */
+private const val SCHOOL_SEARCH_MAX = 120
+
+/** `/report?school=<slug>`: Report this school. Reports of anything else stay on the website. */
+private fun reportRoute(query: Map<String, String>): Route? {
+    if (query.keys.any { it in setOf("post", "gist", "member", "community") }) return null
+    val slug = query["school"]?.let(::queryValue)?.takeIf { it.length <= 80 && SCHOOL_SLUG.matches(it) } ?: return null
+    return Route.ReportSchool(slug)
+}
+
+/** A value the Add a school form starts with, as the web reads it: up to 120 characters, checked again by the API. */
+private fun prefilled(query: Map<String, String>, key: String): String? =
+    query[key]?.let(::queryValue)?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 }
+
+/** A Find your set screen, which only a member with Find your set may open. */
+val Route.schoolsLink: Boolean
+    get() = this is Route.Schools || this is Route.AddSchool || this is Route.School || this is Route.SchoolPeople ||
+        this is Route.SchoolHistory || this is Route.SuggestSchoolChange || this is Route.SameSchool || this is Route.ReportSchool
+
 /** The tabs every game's page has, in the web's order (docs/games/GAMES.md). */
 val GAME_TABS = listOf("play", "leaderboard", "competitions", "posts")
 
@@ -197,5 +254,5 @@ val Route.gamesLink: Boolean
  * show to anyone, as on the web; a profile's lists of people do not, as on X.
  */
 val Route.needsAccount: Boolean
-    get() = gamesLink || this is Route.Notifications || this is Route.Bookmarks || this is Route.DeleteAccount ||
+    get() = gamesLink || schoolsLink || this is Route.Notifications || this is Route.Bookmarks || this is Route.DeleteAccount ||
         this is Route.EditProfile || this is Route.NotificationSettings || this is Route.SensitiveSettings || this is Route.Follows

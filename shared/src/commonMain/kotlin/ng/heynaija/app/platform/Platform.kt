@@ -42,6 +42,8 @@ class Platform(
     val keno: Boolean = false,
     /** The phone's own web browser, for pages the app has no screen for; null in tests. */
     val browser: WebBrowser? = null,
+    /** Countries' names from their codes, for schools abroad (Find your set). */
+    val countryNames: CountryNames = systemCountryNames(),
 )
 
 /**

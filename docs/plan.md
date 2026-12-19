@@ -186,6 +186,20 @@ What the apps do now, what comes next, and what the backend
   never sent before the question opens) and again with its answer. Before the
   first question, the round's waiting room: how many are waiting, and up to 12
   faces with names. Going back from the screen leaves it at once.
+- **Find your set** (ADRs 0050 to 0052 in the web repository), for members 18
+  and over the `findYourSet` flag is on for: **Find your set** in Settings, and a
+  Schools section there with each school, its years and who can find you.
+  Finding a school by where it is (country, state, LGA, town), a year and its
+  name; adding one, with "Is it one of these?" when it may be there already.
+  A school's page: its names and place, your years and who can find you, Who's
+  here (your set, and around your years, each person with Follow and "I don't
+  know this person", which Undo takes back), the whole lists as you scroll, and
+  About this school. A follow from someone in your set says so under "followed
+  you". Correcting the list, as on the website: History, where members answer
+  Yes or No, Withdraw and Undo; Suggest a change; Same school as another?; This
+  isn't my school after a merge; and Report this school. Site moderators also get
+  Lock, Unlock and Undo now. Country names come from the phone, in English as on
+  the website, and links to `/schools` pages open their screens.
 - **Settings:** profile name, bio and photo; deleting the account (with the
   sign-in again the API asks for) or calling it off; links to the rules and
   privacy notice. Changing the email or handle is on the web for now. Under

@@ -46,7 +46,8 @@ Inside `shared/src/commonMain/kotlin/ng/heynaija/app`:
   `search/`, `notifications/`, `compose/`, `auth/` (sign in, join, the age
   question, the welcome steps), `settings/`, `media/`, `report/`, `gists/` (Live
   now, Coming up, the room, scheduled Gists, and their rules after the web's
-  `lib/gists.ts`).
+  `lib/gists.ts`), `schools/` (Find your set: finding and adding schools, a
+  school's page and its lists, and members' corrections).
 
 Libraries: Ktor (HTTP), kotlinx.serialization (JSON), Coil (images),
 kotlinx-datetime, AndroidX Lifecycle (ViewModels), Media3 for video on

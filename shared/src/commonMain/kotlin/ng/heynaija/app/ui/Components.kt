@@ -45,7 +45,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,10 +154,14 @@ fun Field(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     /** For a screen that puts the cursor in this field itself. */
     focusRequester: FocusRequester? = null,
+    /** Says "(optional)" after the label, quieter, as the web's forms do. */
+    optional: Boolean = false,
+    /** A line under the field that says what to give, as the web's `field-hint`. */
+    hint: String? = null,
 ) {
     val colors = HeyNaija.colors
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = colors.ink)
+        FieldLabel(label, optional)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
@@ -178,11 +186,30 @@ fun Field(
                 cursorColor = colors.accent,
             ),
         )
+        if (hint != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        }
         if (error != null) {
             Spacer(Modifier.height(6.dp))
             Text(error, style = MaterialTheme.typography.bodyMedium, color = colors.danger)
         }
     }
+}
+
+/** A field's name over it; an optional one says so after it, in the quieter colour. */
+@Composable
+fun FieldLabel(label: String, optional: Boolean = false, modifier: Modifier = Modifier) {
+    val colors = HeyNaija.colors
+    Text(
+        buildAnnotatedString {
+            append(label)
+            if (optional) withStyle(SpanStyle(color = colors.muted, fontWeight = FontWeight.Normal)) { append(" (optional)") }
+        },
+        modifier,
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.ink,
+    )
 }
 
 @Composable

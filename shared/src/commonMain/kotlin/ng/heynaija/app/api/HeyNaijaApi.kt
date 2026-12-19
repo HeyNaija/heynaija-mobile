@@ -25,11 +25,14 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -830,6 +833,202 @@ class HeyNaijaApi(
 
     /** A community's Lichess team and its tournaments; [ApiException] 404 for a community with none to show, or Games off. */
     suspend fun chessTeam(slug: String): ChessTeam = get("/games/chess/teams/${seg(slug)}")
+
+    // Find your set (ADR 0050 and 0051): every route answers 404 while the `findYourSet`
+    // flag is off for the member, and 403 `adults_only` for a member under 18 or with no
+    // date of birth. Refusals carry a `code` and the API's words for the member.
+
+    /** Nigeria's states and LGAs, and the codes of the countries a school abroad can be in. */
+    suspend fun schoolPlaces(): SchoolPlaces = get("/schools/places")
+
+    /** At most 20 schools, best match first; 400 `search_too_wide` in Nigeria with no name, state or town. */
+    suspend fun searchSchools(search: SchoolSearch): List<SchoolResult> = get<SchoolResults>("/schools/search") {
+        parameter("country", search.country)
+        search.state?.let { parameter("state", it) }
+        search.lga?.let { parameter("lga", it) }
+        search.town?.let { parameter("town", it) }
+        search.year?.let { parameter("year", it) }
+        search.q?.let { parameter("q", it) }
+    }.schools
+
+    /**
+     * Adds a school that is not on the list yet, with the member's years at it. Until
+     * [NewSchool.confirmNew], schools it may already be come back as
+     * [AddSchoolAnswer.Matches] (the API's 409 `possible_duplicates`).
+     */
+    suspend fun addSchool(school: NewSchool): AddSchoolAnswer {
+        val body = buildJsonObject {
+            put("kind", school.kind)
+            put("name", school.name)
+            put("otherNames", buildJsonArray { for (name in school.otherNames) add(JsonPrimitive(name)) })
+            put("place", buildJsonObject {
+                put("country", school.country)
+                put("state", school.state)
+                put("lga", school.lga)
+                put("town", school.town)
+                put("landmark", school.landmark)
+            })
+            put("operating", school.operating)
+            put("closedYear", school.closedYear)
+            put("entry", buildJsonObject {
+                put("startYear", school.entry.startYear)
+                put("endYear", school.entry.endYear)
+                put("leftEarly", school.entry.leftEarly)
+                put("findable", school.entry.findable)
+                put("onProfile", false)
+            })
+            put("confirmNew", school.confirmNew)
+        }
+        return try {
+            AddSchoolAnswer.Added(send("POST", "/schools", body).body<AddedSchool>().slug)
+        } catch (e: ApiException) {
+            val matches = e.details?.get("matches")?.takeIf { e.code == "possible_duplicates" }
+                ?.let { runCatching { json.decodeFromJsonElement(ListSerializer(SchoolResult.serializer()), it) }.getOrNull() }
+            if (matches.isNullOrEmpty()) throw e
+            AddSchoolAnswer.Matches(matches)
+        }
+    }
+
+    /** A school's page; [ApiException] 404 with code `not_found` when there is no such school, and without one while Find your set is off. */
+    suspend fun school(slug: String): SchoolPage = get("/schools/${seg(slug)}")
+
+    /** The member's own schools, newest first. */
+    suspend fun mySchools(): List<MySchool> = get<MySchools>("/me/schools").schools
+
+    /** Adds a school that is already here to the member's, or changes their years or choices there. True when it was added. */
+    suspend fun setSchoolEntry(slug: String, entry: SchoolEntry): Boolean {
+        val body = buildJsonObject {
+            put("startYear", entry.startYear)
+            put("endYear", entry.endYear)
+            put("leftEarly", entry.leftEarly)
+            put("siteId", entry.siteId)
+            put("findable", entry.findable)
+            put("onProfile", false)
+        }
+        val answer = send("PUT", "/me/schools/${seg(slug)}", body).body<JsonObject>()
+        return (answer["added"] as? JsonPrimitive)?.booleanOrNull == true
+    }
+
+    /** Takes a school off the member's list; the school stays for everyone else. One already gone (404) is the same as done. */
+    suspend fun removeSchool(slug: String) {
+        try {
+            send("DELETE", "/me/schools/${seg(slug)}")
+        } catch (e: ApiException) {
+            if (e.status != 404) throw e
+        }
+    }
+
+    /**
+     * A page of one list of people at one of the member's schools (ADR 0051). 403
+     * `not_yours` or `only_me` while they cannot see them; 429 when too many were read.
+     */
+    suspend fun schoolPeople(slug: String, list: PeopleList, limit: Int = PEOPLE_PAGE_SIZE, cursor: String? = null): SchoolPeoplePage =
+        get("/me/schools/${seg(slug)}/people") {
+            parameter("list", list.key)
+            page(cursor, limit)
+        }
+
+    /** "I don't know this person": hides [handle] from the member's lists at this school. 404 when they are not in them now. */
+    suspend fun hideSchoolPerson(slug: String, handle: String) {
+        send("POST", "/me/schools/${seg(slug)}/hidden", buildJsonObject { put("handle", handle) })
+    }
+
+    /** Shows [handle] in the member's lists at this school again, or everyone they hid there when null. */
+    suspend fun showSchoolPeople(slug: String, handle: String? = null) {
+        send("DELETE", "/me/schools/${seg(slug)}/hidden" + (handle?.let { "/${seg(it)}" } ?: ""))
+    }
+
+    // Find your set, step 3 (ADR 0052): members correct the list of schools. Refusals
+    // carry a `code` and the API's words: `not_yours`, `locked`, `merged`, `waiting`,
+    // `decided`, `outdated`, `same_name`, `last_name`, `last_site`, `site_in_use`, …
+
+    /** A school's history, newest first, 30 changes a page. */
+    suspend fun schoolHistory(slug: String, cursor: String? = null): SchoolHistory = get("/schools/${seg(slug)}/changes") {
+        cursor?.let { parameter("cursor", it) }
+    }
+
+    /** Suggests one change to a name, a place or the details: live at once when no other member could answer it, or waiting. */
+    suspend fun suggestSchoolChange(slug: String, change: ChangeInput): SchoolChange {
+        val body = buildJsonObject {
+            when (change) {
+                is ChangeInput.Name -> {
+                    put("what", "name")
+                    put("targetId", change.targetId)
+                    val after = change.after
+                    if (after == null) put("after", JsonNull) else put("after", buildJsonObject {
+                        put("name", after.name)
+                        put("shortForm", after.shortForm)
+                        put("fromYear", after.fromYear)
+                        put("toYear", after.toYear)
+                    })
+                }
+                is ChangeInput.Site -> {
+                    put("what", "site")
+                    put("targetId", change.targetId)
+                    val after = change.after
+                    if (after == null) put("after", JsonNull) else put("after", buildJsonObject {
+                        put("country", after.country)
+                        put("state", after.state)
+                        put("lga", after.lga)
+                        put("town", after.town)
+                        put("landmark", after.landmark)
+                        put("fromYear", after.fromYear)
+                        put("toYear", after.toYear)
+                    })
+                }
+                is ChangeInput.Details -> {
+                    put("what", "details")
+                    put("after", buildJsonObject {
+                        put("kind", change.kind)
+                        put("openedYear", change.openedYear)
+                        put("operating", change.operating)
+                        put("closedYear", change.closedYear)
+                    })
+                }
+            }
+        }
+        return send("POST", "/schools/${seg(slug)}/changes", body).body<ChangeAnswer>().change
+    }
+
+    /** "This is the same school as…": suggests merging the member's school [slug] with [other]. */
+    suspend fun suggestSchoolMerge(slug: String, other: String): SchoolChange =
+        send("POST", "/schools/${seg(slug)}/merge", buildJsonObject { put("with", other) }).body<ChangeAnswer>().change
+
+    /** Yes or No to a waiting change; it may be decided at once. */
+    suspend fun answerSchoolChange(id: String, yes: Boolean): SchoolChange =
+        send("POST", "/schools/changes/${seg(id)}/vote", buildJsonObject { put("yes", yes) }).body<ChangeAnswer>().change
+
+    /** The member who suggested a waiting change takes it back. */
+    suspend fun withdrawSchoolChange(id: String): SchoolChange =
+        send("POST", "/schools/changes/${seg(id)}/withdraw").body<ChangeAnswer>().change
+
+    /** Suggests undoing a live change: a new change, which answers come to like any other. */
+    suspend fun undoSchoolChange(id: String): SchoolChange =
+        send("POST", "/schools/changes/${seg(id)}/undo").body<ChangeAnswer>().change
+
+    /** Site moderators: undoes a live change at once, written to the moderation log with [note]. */
+    suspend fun undoSchoolChangeNow(id: String, note: String): SchoolChange =
+        send("POST", "/schools/changes/${seg(id)}/undo-now", buildJsonObject { put("note", note) }).body<ChangeAnswer>().change
+
+    /** Site moderators: locks a school's details ([locked]) or unlocks them, with a note for the record. */
+    suspend fun lockSchool(slug: String, locked: Boolean, note: String) {
+        send("POST", "/schools/${seg(slug)}/${if (locked) "lock" else "unlock"}", buildJsonObject { put("note", note) })
+    }
+
+    /** Report this school, to site moderators: 409 `already_reported` while the member's last report is open. */
+    suspend fun reportSchool(slug: String, reason: String, details: String) {
+        send("POST", "/schools/${seg(slug)}/report", buildJsonObject {
+            put("reason", reason)
+            put("details", details)
+        })
+    }
+
+    /** Changes and merges at the member's schools waiting for their answer: up to 20, oldest first. */
+    suspend fun schoolQuestions(): List<SchoolChange> = get<ChangeList>("/me/schools/questions").changes
+
+    /** "This isn't my school": back to the school a merge moved the member from. Answers that school's slug. */
+    suspend fun notMySchool(slug: String): String =
+        send("POST", "/me/schools/${seg(slug)}/not-mine").body<AddedSchool>().slug
 
     // Deleting the account (docs/adr/0016)
 

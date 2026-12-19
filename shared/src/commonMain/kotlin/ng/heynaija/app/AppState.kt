@@ -38,6 +38,7 @@ import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.gamesLink
 import ng.heynaija.app.nav.linkTarget
 import ng.heynaija.app.nav.needsAccount
+import ng.heynaija.app.nav.schoolsLink
 import ng.heynaija.app.nav.sitePath
 import ng.heynaija.app.platform.AgeSignals
 import ng.heynaija.app.platform.KeyValueStore
@@ -46,6 +47,8 @@ import ng.heynaija.app.platform.PushDevice
 import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.platform.StoreAge
 import ng.heynaija.app.platform.storeAgeRefusal
+import ng.heynaija.app.schools.FIND_YOUR_SET_NOT_OPEN
+import ng.heynaija.app.schools.SchoolChanges
 import ng.heynaija.app.theme.ThemeSetting
 import ng.heynaija.app.ui.ShownInFull
 import ng.heynaija.app.ui.storyDraft
@@ -155,6 +158,9 @@ class AppState(val platform: Platform) {
     fun playVideo(postId: String) {
         _playing.value = postId
     }
+
+    /** A school added, changed or removed: Find your set and Settings list the member's schools again. */
+    val schoolChanges = SchoolChanges()
 
     /** The long posts opened in place with Show more: whole wherever they show, for the session. */
     val shownInFull = ShownInFull()
@@ -402,7 +408,7 @@ class AppState(val platform: Platform) {
      *
      * 1. The app has a screen for the page: the screen opens.
      * 2. Signed out, and the page needs an account: sign in first, then the page opens.
-     * 3. Signed in, but the page is not open to them (Games): a message says why.
+     * 3. Signed in, but the page is not open to them (Games, Find your set): a message says why.
      * 4. The app has no screen for the page yet: the browser opens it.
      * 5. The page stays on the website (signing in, unsubscribing, downloads): the browser opens it.
      *
@@ -437,6 +443,8 @@ class AppState(val platform: Platform) {
         when {
             me == null && route.needsAccount -> navigator.signInFirst(link)
             route.gamesLink && me?.has("games") != true -> say(GAMES_NOT_OPEN)
+            // Find your set: only while its flag is on for them, and never for anyone under 18 (/v1/me turns it off for them).
+            route.schoolsLink && me?.has("findYourSet") != true -> say(FIND_YOUR_SET_NOT_OPEN)
             route is Route.SignUp && me != null -> say("You are signed in already.")
             fromNotification -> navigator.openFromNotification(route)
             else -> navigator.openFromLink(route)

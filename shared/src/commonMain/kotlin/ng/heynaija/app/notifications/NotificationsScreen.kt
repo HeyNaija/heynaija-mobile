@@ -67,6 +67,7 @@ import ng.heynaija.app.gists.gistReminderAction
 import ng.heynaija.app.gists.gistReminderWords
 import ng.heynaija.app.gists.withWho
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.schools.schoolTieText
 import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
@@ -418,6 +419,10 @@ private fun NotificationRow(n: Notification, now: Instant) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // A follow from someone at a school you share (Find your set, ADR 0051): "From your 2009 set at …".
+        schoolLine(n)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        }
         if (go != null || web != null) {
             Text(
                 "${destination(n)} →",
@@ -428,6 +433,9 @@ private fun NotificationRow(n: Notification, now: Instant) {
         }
     }
 }
+
+/** Under a follow from someone at a school you share, the tie between you there; null for anything else. */
+internal fun schoolLine(n: Notification): String? = n.school?.takeIf { n.kind == "follow" && it.name.isNotBlank() }?.let(::schoolTieText)
 
 /** The kinds whose card shows the start of the post. */
 internal val EXCERPT_KINDS = setOf("reply", "like", "repost", "quote", "mention", "story_update", "community_announcement", "new_post")

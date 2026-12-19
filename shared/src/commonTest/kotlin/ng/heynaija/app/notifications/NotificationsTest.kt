@@ -12,6 +12,7 @@ import ng.heynaija.app.api.Notification
 import ng.heynaija.app.api.NotificationGist
 import ng.heynaija.app.api.NotificationPage
 import ng.heynaija.app.api.NotificationPost
+import ng.heynaija.app.api.NotificationSchool
 import ng.heynaija.app.api.REPORT_REASONS
 import ng.heynaija.app.gists.withWho
 import ng.heynaija.app.nav.Route
@@ -178,5 +179,28 @@ class NotificationsTest {
         val items = listOf(n("a"), Notification(id = "c", kind = "chess_challenge", createdAt = "2026-11-10T12:00:00Z"), Notification(id = "g", kind = "chess_game_started", createdAt = "2026-11-10T12:00:00Z"))
         assertEquals(listOf("a", "c", "g"), visibleNotifications(items, games = true).map { it.id })
         assertEquals(listOf("a"), visibleNotifications(items, games = false).map { it.id })
+    }
+
+    @Test
+    fun aFollowFromSomeoneAtYourSchoolSaysTheTie() {
+        val decoded = HeyNaijaApi.json.decodeFromString(
+            NotificationPage.serializer(),
+            """{ "notifications": [
+                { "id": "f1", "kind": "follow", "createdAt": "2026-12-19T10:00:00Z", "read": false, "detail": null,
+                  "actor": { "handle": "bayo", "displayName": "Bayo", "avatar": null },
+                  "school": { "slug": "sda-eleyi-ife", "name": "SDA Eleyi", "tie": "set", "year": 2009 } },
+                { "id": "f2", "kind": "follow", "createdAt": "2026-12-19T10:00:00Z", "school": { "slug": "sda", "name": "SDA Eleyi", "tie": "years", "year": null } },
+                { "id": "f3", "kind": "follow", "createdAt": "2026-12-19T10:00:00Z", "school": { "slug": "sda", "name": "SDA Eleyi", "tie": "school", "year": null } },
+                { "id": "f4", "kind": "follow", "createdAt": "2026-12-19T10:00:00Z", "school": null },
+                { "id": "f5", "kind": "follow", "createdAt": "2026-12-19T10:00:00Z" },
+                { "id": "l1", "kind": "like", "createdAt": "2026-12-19T10:00:00Z", "school": { "slug": "sda", "name": "SDA Eleyi", "tie": "set", "year": 2009 } }
+            ], "cursor": null }""",
+        )
+        val lines = decoded.notifications.map(::schoolLine)
+        assertEquals(
+            listOf("From your 2009 set at SDA Eleyi", "From around your years at SDA Eleyi", "From SDA Eleyi", null, null, null),
+            lines,
+        )
+        assertEquals(NotificationSchool("sda-eleyi-ife", "SDA Eleyi", "set", 2009), decoded.notifications[0].school)
     }
 }

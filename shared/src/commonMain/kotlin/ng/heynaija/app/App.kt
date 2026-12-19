@@ -121,7 +121,15 @@ import ng.heynaija.app.profile.FollowListsScreen
 import ng.heynaija.app.profile.MeScreen
 import ng.heynaija.app.profile.ProfileScreen
 import ng.heynaija.app.report.ReportConcernScreen
+import ng.heynaija.app.report.ReportSchoolScreen
 import ng.heynaija.app.report.ReportScreen
+import ng.heynaija.app.schools.AddSchoolScreen
+import ng.heynaija.app.schools.FindYourSetScreen
+import ng.heynaija.app.schools.SameSchoolScreen
+import ng.heynaija.app.schools.SchoolHistoryScreen
+import ng.heynaija.app.schools.SchoolPeopleScreen
+import ng.heynaija.app.schools.SchoolScreen
+import ng.heynaija.app.schools.SuggestChangeScreen
 import ng.heynaija.app.search.HashtagScreen
 import ng.heynaija.app.search.SearchScreen
 import ng.heynaija.app.settings.BookmarksScreen
@@ -409,9 +417,17 @@ private fun Screen(entry: Entry) {
         is Route.ChessGame -> ChessGameScreen(route.id)
         is Route.Trivia -> TriviaScreen(route.tab)
         is Route.TriviaRound -> TriviaRoundScreen(route.id)
+        Route.Schools -> FindYourSetScreen()
+        is Route.AddSchool -> AddSchoolScreen(route)
+        is Route.School -> SchoolScreen(route)
+        is Route.SchoolPeople -> SchoolPeopleScreen(route)
+        is Route.SchoolHistory -> SchoolHistoryScreen(route)
+        is Route.SuggestSchoolChange -> SuggestChangeScreen(route)
+        is Route.SameSchool -> SameSchoolScreen(route)
         is Route.Compose -> ComposeScreen(route)
         is Route.Report -> ReportScreen(route.target, route.what)
         Route.ReportConcern -> ReportConcernScreen()
+        is Route.ReportSchool -> ReportSchoolScreen(route)
         // Layers: drawn over the page by Layers, never as the page.
         is Route.Images, is Route.Video, Route.SignIn, is Route.SignUp -> Unit
     }

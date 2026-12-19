@@ -476,7 +476,7 @@ private fun PersonRow(member: FollowListMember, onToggle: () -> Unit) {
                     // No button on your own row.
                     if (!member.isSelf) {
                         Spacer(Modifier.width(10.dp))
-                        FollowButton(member, onToggle)
+                        FollowButton(member.handle, member.viewerFollows, onToggle)
                     }
                 }
                 if (member.bio.isNotBlank()) {
@@ -489,7 +489,7 @@ private fun PersonRow(member: FollowListMember, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun FollowsYou() {
+internal fun FollowsYou() {
     val colors = HeyNaija.colors
     Text(
         "Follows you",
@@ -500,13 +500,13 @@ private fun FollowsYou() {
     )
 }
 
-/** Follow, or Following; a screen reader hears whom it is for ("Follow @ada"), as on the web. */
+/** Follow, or Following; a screen reader hears whom it is for ("Follow @ada"), as on the web. Also in Find your set's lists. */
 @Composable
-private fun FollowButton(member: FollowListMember, onClick: () -> Unit) {
-    val label = if (member.viewerFollows) "Following" else "Follow"
+internal fun FollowButton(handle: String, following: Boolean, onClick: () -> Unit) {
+    val label = if (following) "Following" else "Follow"
     // One width for both words, so the row does not shift when it changes.
-    val modifier = Modifier.widthIn(min = 104.dp).semantics { contentDescription = "$label @${member.handle}" }
-    if (member.viewerFollows) SecondaryButton(label, onClick, modifier) else PrimaryButton(label, onClick, modifier)
+    val modifier = Modifier.widthIn(min = 104.dp).semantics { contentDescription = "$label @$handle" }
+    if (following) SecondaryButton(label, onClick, modifier) else PrimaryButton(label, onClick, modifier)
 }
 
 /** A list with nothing to show, or that is hidden: an icon, a title and a line, and what to do about it. */
