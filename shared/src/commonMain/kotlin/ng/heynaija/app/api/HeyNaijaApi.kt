@@ -876,6 +876,8 @@ class HeyNaijaApi(
                 put("leftEarly", school.entry.leftEarly)
                 put("findable", school.entry.findable)
                 put("onProfile", false)
+                school.entry.knownAs?.let { put("knownAs", it) }
+                school.entry.classOrCourse?.let { put("classOrCourse", it) }
             })
             put("confirmNew", school.confirmNew)
         }
@@ -904,6 +906,9 @@ class HeyNaijaApi(
             put("siteId", entry.siteId)
             put("findable", entry.findable)
             put("onProfile", false)
+            // Who is who goes only when given: left out, the API keeps it as it is.
+            entry.knownAs?.let { put("knownAs", it) }
+            entry.classOrCourse?.let { put("classOrCourse", it) }
         }
         val answer = send("PUT", "/me/schools/${seg(slug)}", body).body<JsonObject>()
         return (answer["added"] as? JsonPrimitive)?.booleanOrNull == true
