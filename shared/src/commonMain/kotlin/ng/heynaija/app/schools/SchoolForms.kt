@@ -125,12 +125,26 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
     var findable by mutableStateOf(findable)
     /** Which of a school's places they went to; empty for Not sure. */
     var siteId by mutableStateOf(siteId)
+    /** Who is who (ADR 0051), on a school's own page only: the name they went by, and their class or course. */
+    var knownAs by mutableStateOf("")
+    var classOrCourse by mutableStateOf("")
 
-    /** The entry to send, or null when either year is not one. */
-    fun entry(): SchoolEntry? {
+    /**
+     * The entry to send, or null when either year is not one. With [whoIsWho], the two
+     * who is who fields go too, blank to empty them; without, they are left as they are.
+     */
+    fun entry(whoIsWho: Boolean = false): SchoolEntry? {
         val start = yearOf(startYear) ?: return null
         val end = yearOf(endYear) ?: return null
-        return SchoolEntry(start, end, leftEarly, siteId.ifEmpty { null }, findable)
+        return SchoolEntry(
+            start,
+            end,
+            leftEarly,
+            siteId.ifEmpty { null },
+            findable,
+            knownAs = if (whoIsWho) knownAs.trim() else null,
+            classOrCourse = if (whoIsWho) classOrCourse.trim() else null,
+        )
     }
 
     fun fill(entry: SchoolEntry) {
@@ -139,6 +153,8 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
         leftEarly = entry.leftEarly
         findable = entry.findable
         siteId = entry.siteId.orEmpty()
+        knownAs = entry.knownAs.orEmpty()
+        classOrCourse = entry.classOrCourse.orEmpty()
     }
 }
 
@@ -469,7 +485,7 @@ fun PlaceFields(form: PlaceForm, places: SchoolPlaces?, countries: List<Pair<Str
  * chooses otherwise.
  */
 @Composable
-fun YearsFields(form: YearsForm, kind: String) {
+fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
     val secondary = kind == "secondary_school"
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -492,6 +508,30 @@ fun YearsFields(form: YearsForm, kind: String) {
             }
             Hint("Only members aged 18 and over can add schools or be found. You can change this at any time.")
         }
+        if (whoIsWho) WhoIsWhoFields(form, kind)
+    }
+}
+
+/** "How people there knew you" (ADR 0051): the name they went by, and their class or house, or course. Both optional, as the hint says, so the labels do not repeat it, as on the website. */
+@Composable
+private fun WhoIsWhoFields(form: YearsForm, kind: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FieldLabel(WHO_IS_WHO_TITLE)
+            Hint(WHO_IS_WHO_HINT)
+        }
+        Field(
+            form.knownAs,
+            { form.knownAs = it.take(WHO_IS_WHO_MAX) },
+            "The name you went by",
+            hint = "A maiden name or a nickname, if people there knew you by another name.",
+        )
+        Field(
+            form.classOrCourse,
+            { form.classOrCourse = it.take(WHO_IS_WHO_MAX) },
+            classOrCourseLabel(kind),
+            hint = classOrCourseHint(kind),
+        )
     }
 }
 

@@ -80,7 +80,8 @@ fun SchoolsSettingsSection() {
                 MenuRow(
                     school.name,
                     Icons.School,
-                    detail = "${yearsText(school.entry)} · Who can find you: ${findableLabel(school.entry.findable)}",
+                    detail = "${yearsText(school.entry)} · Who can find you: ${findableLabel(school.entry.findable)}" +
+                        (whoIsWhoText(school.entry.knownAs, school.entry.classOrCourse)?.let { "\nAt school: $it" } ?: ""),
                     trailing = { Text("Change", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge, color = colors.accentStrong) },
                 ) { app.navigator.push(Route.School(school.slug)) }
                 HorizontalDivider(color = colors.line)

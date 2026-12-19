@@ -86,6 +86,23 @@ fun peopleText(people: People): String = when (people) {
     is People.Count -> if (people.number == 0) "No one yet" else "${grouped(people.number)} people"
 }
 
+/** Who is who (ADR 0051): the heading over its two fields on a school's page, and what it says under it. */
+const val WHO_IS_WHO_TITLE = "How people there knew you"
+const val WHO_IS_WHO_HINT = "Both are optional. Only people who can find you here see them, in this school’s lists."
+
+/** The API takes at most 60 characters in each. */
+const val WHO_IS_WHO_MAX = 60
+
+/** "Class or house" at a secondary school, "Course or department" anywhere else. */
+fun classOrCourseLabel(kind: String): String = if (kind == "secondary_school") "Class or house" else "Course or department"
+
+fun classOrCourseHint(kind: String): String =
+    if (kind == "secondary_school") "For example, SS3B or Blue House." else "For example, Mechanical Engineering."
+
+/** "Ada Nwosu · SS3B": who someone was at a school, or null when they gave neither. */
+fun whoIsWhoText(knownAs: String?, classOrCourse: String?): String? =
+    listOfNotNull(knownAs?.trim()?.ifEmpty { null }, classOrCourse?.trim()?.ifEmpty { null }).joinToString(" · ").ifEmpty { null }
+
 /** "2003–2009", with "(left early)" when they did. */
 fun yearsText(startYear: Int, endYear: Int, leftEarly: Boolean): String {
     val years = if (startYear == endYear) "$startYear" else "$startYear–$endYear"

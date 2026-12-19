@@ -291,7 +291,8 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
         _state.update { it.copy(working = true) }
         viewModelScope.launch {
             try {
-                app.api.setSchoolEntry(slug, mine.copy(findable = FINDABLE_YEARS))
+                // Who is who is left out, so it stays as it is.
+                app.api.setSchoolEntry(slug, mine.copy(findable = FINDABLE_YEARS, knownAs = null, classOrCourse = null))
                 app.schoolChanges.changed(from = this@SchoolViewModel)
                 _state.update { it.copy(found = true, saved = null) }
                 fetch(refill = true)
@@ -308,7 +309,7 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
     /** The entry form: adds the school to yours, or saves your years and choices here. */
     fun save() {
         if (_state.value.saving) return
-        val entry = years.entry()
+        val entry = years.entry(whoIsWho = true)
         if (entry == null) {
             _state.update { it.copy(entryError = YEARS_NEEDED, saved = null) }
             return
@@ -524,7 +525,7 @@ private fun EntryForm(school: SchoolPage, state: SchoolScreenState, viewModel: S
                 none = "Not sure",
             )
         }
-        YearsFields(viewModel.years, school.kind)
+        YearsFields(viewModel.years, school.kind, whoIsWho = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             PrimaryButton(
                 if (state.saving) "Saving…" else if (school.mine != null) "Save" else "Add to my schools",

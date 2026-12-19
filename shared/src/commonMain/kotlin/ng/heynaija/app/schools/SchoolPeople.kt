@@ -24,7 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.PeopleList
@@ -133,6 +136,17 @@ fun SchoolPersonRow(person: SchoolPerson, hiding: Boolean, onOpen: () -> Unit, o
                     Spacer(Modifier.width(10.dp))
                     FollowButton(person.handle, person.viewerFollows, onFollow)
                 }
+            }
+            whoIsWhoText(person.knownAs, person.classOrCourse)?.let { known ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = colors.muted)) { append("At school: ") }
+                        append(known)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink,
+                )
             }
             if (person.bio.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
