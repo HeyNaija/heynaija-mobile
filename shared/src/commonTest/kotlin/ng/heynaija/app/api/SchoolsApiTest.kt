@@ -5,10 +5,12 @@ import io.ktor.http.content.TextContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 
 class SchoolsApiTest {
     /** A school's page as the API sends it after step 3 (names with ids, short forms as objects), with fields the app does not read. */
@@ -157,6 +159,27 @@ class SchoolsApiTest {
             """{"startYear":2003,"endYear":2009,"leftEarly":false,"siteId":null,"findable":"years","onProfile":false,"knownAs":"","classOrCourse":"SS3B"}""",
             (server.requests[1].body as TextContent).text,
         )
+    }
+
+    @Test
+    fun yourSetGoesOnlyFromTheYearsForm() = runTest {
+        val server = FakeServer { HttpStatusCode.OK to """{ "added": false }""" }
+        // From the form: the set goes, null to clear it.
+        server.api.setSchoolEntry("sda", SchoolEntry(2003, 2007, true, null, FINDABLE_YEARS, setYear = 2009, sendSetYear = true))
+        assertEquals(
+            """{"startYear":2003,"endYear":2007,"leftEarly":true,"siteId":null,"findable":"years","onProfile":false,"setYear":2009}""",
+            (server.requests[0].body as TextContent).text,
+        )
+        server.api.setSchoolEntry("sda", SchoolEntry(2003, 2009, false, null, FINDABLE_YEARS, sendSetYear = true))
+        assertEquals(
+            """{"startYear":2003,"endYear":2009,"leftEarly":false,"siteId":null,"findable":"years","onProfile":false,"setYear":null}""",
+            (server.requests[1].body as TextContent).text,
+        )
+        // An entry read back (Let my years find me): left out, so the API keeps it.
+        val read = Json { ignoreUnknownKeys = true }.decodeFromString(SchoolEntry.serializer(), """{ "startYear": 2003, "endYear": 2007, "leftEarly": true, "setYear": 2009 }""")
+        assertEquals(2009, read.setYear)
+        server.api.setSchoolEntry("sda", read.copy(findable = FINDABLE_YEARS))
+        assertFalse("setYear" in (server.requests[2].body as TextContent).text)
     }
 
     @Test
