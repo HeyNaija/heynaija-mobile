@@ -242,6 +242,8 @@ internal fun describe(n: Notification, zone: TimeZone = TimeZone.currentSystemDe
 /** keke_news (ADR 0030 in the web repository): how the morning's draft of Keke's news went, to site moderators. */
 private val KEKE_NEWS = mapOf(
     "waiting" to "Keke’s news for today is ready to check. Nothing is posted unless a site moderator approves it by 08:00.",
+    // Sent while kekeNewsAutoPost is on: a draft nobody decides on is posted at 08:00 anyway.
+    "ready" to "Keke’s news for today is ready. It is posted at 08:00 as Keke wrote it, unless a site moderator changes or skips it.",
     "too_few" to "No news from Keke today: fewer than three headlines were carried by three or more outlets.",
     "failed" to "Keke could not draft today’s news: the model gave no usable answer.",
     "over_budget" to "Keke did not draft today’s news: it has reached this month’s spending cap.",
