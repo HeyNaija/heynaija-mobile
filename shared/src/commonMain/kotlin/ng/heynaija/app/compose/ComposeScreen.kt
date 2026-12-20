@@ -92,6 +92,10 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.CommunityRef
+import ng.heynaija.app.circles.CircleWriting
+import ng.heynaija.app.circles.circleComposerText
+import ng.heynaija.app.circles.circlePlaceholder
+import ng.heynaija.app.circles.circlePostRefusal
 import ng.heynaija.app.api.LinkPreview
 import ng.heynaija.app.api.MemberSummary
 import ng.heynaija.app.api.NewGif
@@ -618,6 +622,8 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                         quote = route.quote?.id,
                         // An update goes in its story's community and starts with its reply setting.
                         community = if (route.story != null) null else s.community?.slug,
+                        // A new post on a circle's screen goes into that circle; replies and updates stay where their conversation is.
+                        circle = route.circle?.id?.takeIf { route.replyTo == null && route.story == null && route.quote == null },
                         images = s.images.mapNotNull { image -> image.mediaId?.let { it to "" } },
                         poll = s.poll?.let { poll -> NewPoll(poll.options.map { it.trim() }.filter { it.isNotEmpty() }, poll.multiple, poll.expiresIn) },
                         replyAudience = if (route.story != null) null else s.audience,
@@ -639,7 +645,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
                     "announcement_too_soon" -> "This community has already notified its members today. Turn that off to post now."
                     "not_a_moderator" -> "Only this community’s moderators can notify its members. Turn that off to post."
                     "text_links_invalid" -> TEXT_LINKS_REFUSED
-                    else -> reasonOf(e)
+                    else -> circlePostRefusal((e as? ApiException)?.code) ?: reasonOf(e)
                 }
                 _state.update {
                     it.copy(posting = false, error = reason ?: "Your post did not go through. Check your connection and try again.")
@@ -756,7 +762,10 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                 Avatar(me.handle, me.avatar, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    if (reply == null && route.quote == null && gist == null && route.story == null) Audience(state, viewModel)
+                    if (reply == null && route.quote == null && gist == null && route.story == null) {
+                        // In a circle (ADR 0053 in the web repository) the post goes there, and nowhere else can be picked.
+                        if (route.circle != null) CircleAudience(state, viewModel) else Audience(state, viewModel)
+                    }
                     Box {
                         if (state.text.isEmpty()) {
                             Text(
@@ -764,6 +773,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                                     reply != null || gist != null -> "Write your reply"
                                     state.poll != null -> "Ask a question"
                                     route.story != null -> "What happened next?"
+                                    route.circle != null -> circlePlaceholder(route.circle)
                                     else -> "What is on your mind?"
                                 },
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize * 1.07f),
@@ -800,6 +810,21 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     route.quote?.let { quoted ->
                         Spacer(Modifier.height(12.dp))
                         QuotedPostCard(quoted.asQuote())
+                    }
+                    // Where it stays, for a post, a reply or an update in a circle.
+                    val inCircle = when {
+                        gist != null -> null
+                        reply?.circle != null -> reply.circle.name to CircleWriting.Reply
+                        route.story?.circle != null -> route.story.circle.name to CircleWriting.Update
+                        route.circle != null && reply == null && route.story == null -> route.circle.name to CircleWriting.Post
+                        else -> null
+                    }
+                    inCircle?.let { (name, what) ->
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Lock, null, Modifier.padding(top = 2.dp).size(14.dp), tint = colors.muted)
+                            Spacer(Modifier.width(6.dp))
+                            Text(circleComposerText(name, what), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        }
                     }
                     state.error?.let {
                         Spacer(Modifier.height(12.dp))
@@ -1013,6 +1038,34 @@ private fun Audience(state: ComposeState, viewModel: ComposeViewModel) {
                     DropdownMenuItem(text = { Text("Join a community to post in it", color = colors.muted) }, onClick = { where = false }, enabled = false)
                 }
             }
+        }
+        if (app.me?.has("replyControls") == true) {
+            Box {
+                Pill(AUDIENCES.first { it.first == state.audience }.second) { who = true }
+                DropdownMenu(who, onDismissRequest = { who = false }) {
+                    for ((key, label) in AUDIENCES) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = { who = false; viewModel.setAudience(key) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A post in a circle: the circle in place of Everyone and the communities, and who may reply. */
+@Composable
+private fun CircleAudience(state: ComposeState, viewModel: ComposeViewModel) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    var who by remember { mutableStateOf(false) }
+    Row(Modifier.padding(bottom = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.clip(Radii.control).border(1.dp, colors.lineStrong, Radii.control).padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Lock, null, Modifier.size(14.dp), tint = colors.accentStrong)
+            Spacer(Modifier.width(4.dp))
+            Text("This circle", style = MaterialTheme.typography.labelMedium, color = colors.accentStrong)
         }
         if (app.me?.has("replyControls") == true) {
             Box {

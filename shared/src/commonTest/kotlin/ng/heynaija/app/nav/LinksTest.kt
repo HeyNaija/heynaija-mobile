@@ -140,6 +140,10 @@ class LinksTest {
         "/bookmarks" to "app",
         "/c" to "app",
         "/c/[slug]" to "app",
+        // Circles (ADR 0053): every page has a screen.
+        "/circles" to "app",
+        "/circles/[id]" to "app",
+        "/circles/[id]/people" to "app",
         "/charter" to "browser",
         "/child-safety" to "browser",
         "/election" to "browser",
@@ -298,6 +302,23 @@ class LinksTest {
         assertNull(routeOf("/report?school=sda-eleyi-ife&post=abc", web))
         assertNull(routeOf("/report?school=Not_A_Slug", web))
         assertNull(routeOf("/report", web))
+    }
+
+    @Test
+    fun circlesOpenTheirScreens() {
+        val circle = "6F1C2B3A-4D5E-4F60-8A7B-9C0D1E2F3A4B"
+        assertEquals(Route.Circles, routeOf("/circles", web))
+        assertEquals(Route.Circles, routeOf("$web/circles/?done=joined", web))
+        // IDs are read in small letters, as the API gives them.
+        assertEquals(Route.Circle(circle.lowercase()), routeOf("/circles/$circle", web))
+        assertEquals(Route.Circle(circle.lowercase()), routeOf("$web/circles/$circle?done=left#posts", web))
+        assertEquals(Route.CirclePeople(circle.lowercase()), routeOf("/circles/$circle/people?cursor=abc", web))
+        assertNull(routeOf("/circles/not-a-circle", web))
+        assertNull(routeOf("/circles/$circle/posts", web))
+        assertNull(routeOf("/circles/${circle}0", web))
+        // Only with Find your set, and only for a member, like the rest of it.
+        assertTrue(Route.Circles.schoolsLink && Route.Circle(circle).schoolsLink && Route.CirclePeople(circle).schoolsLink)
+        assertTrue(Route.Circle(circle).needsAccount)
         assertNull(routeOf("/report?member=ada", web))
     }
 

@@ -95,13 +95,23 @@ sealed interface Route {
     /** Report this school, to site moderators. */
     data class ReportSchool(val slug: String) : Route
 
+    // Circles (ADR 0053 in the web repository): a private place for each set and each whole school.
+    /** The member's circles, and the ones they left. */
+    data object Circles : Route
+    /** A circle's posts, with its post box, Show in my Following feed and Leave this circle. */
+    data class Circle(val id: String) : Route
+    /** The people in a circle. */
+    data class CirclePeople(val id: String) : Route
+
     // Full screen, without the tab bar.
     /** A new post, reply or quote; with [gist], a reply in that Gist (to [replyTo], or to the Gist itself). */
     /** [story]: an update to that story. [draft]: what was already written for it, elsewhere. */
+    /** [circle]: a new post in that circle (ADR 0053 in the web repository), from the circle's own screen. */
     data class Compose(
         val replyTo: Post? = null,
         val quote: Post? = null,
         val community: CommunityRef? = null,
+        val circle: ng.heynaija.app.api.Circle? = null,
         val gist: String? = null,
         val story: StoryDraft? = null,
         val draft: ComposeDraft? = null,

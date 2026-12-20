@@ -191,14 +191,16 @@ private val REASONS = mapOf(
  */
 internal fun describe(n: Notification, zone: TimeZone = TimeZone.currentSystemDefault()): Pair<ImageVector, String> {
     val gist = n.post?.gistId != null
+    // Something in one of the member's circles (ADR 0053 in the web repository) says which one.
+    val inCircle = n.post?.circle?.let { " in ${it.name}" }.orEmpty()
     return when (n.kind) {
-        "reply" -> Icons.Bubble to if (gist) "replied in a Gist" else "replied to your post"
-        "like" -> Icons.HeartFilled to "liked your post"
+        "reply" -> Icons.Bubble to if (gist) "replied in a Gist" else "replied to your post$inCircle"
+        "like" -> Icons.HeartFilled to "liked your post$inCircle"
         "repost" -> Icons.Repost to "reposted your post"
         "quote" -> Icons.Quote to "quoted your post"
-        "mention" -> Icons.Mention to if (gist) "mentioned you in a Gist" else "mentioned you"
+        "mention" -> Icons.Mention to if (gist) "mentioned you in a Gist" else "mentioned you$inCircle"
         "follow" -> Icons.Follow to "followed you"
-        "story_update" -> Icons.Story to "added to their story"
+        "story_update" -> Icons.Story to "added to their story$inCircle"
         "community_announcement" -> Icons.Megaphone to "posted an announcement in ${n.community?.name ?: "a community"}"
         // Someone whose bell the member turned on (ADR 0047).
         "new_post" -> Icons.Bell to "posted"

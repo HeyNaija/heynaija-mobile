@@ -100,7 +100,11 @@ fun SettingsScreen() {
                     add { MenuRow("Edit profile", Icons.User) { app.navigator.push(Route.EditProfile) } }
                     add { MenuRow("Bookmarks", Icons.Bookmark) { app.navigator.push(Route.Bookmarks) } }
                     // Find your set (ADR 0050): only while its flag is on for them, as the web's account menu.
-                    if (app.me?.has("findYourSet") == true) add { MenuRow("Find your set", Icons.School) { app.navigator.push(Route.Schools) } }
+                    if (app.me?.has("findYourSet") == true) {
+                        add { MenuRow("Find your set", Icons.School) { app.navigator.push(Route.Schools) } }
+                        // The private places its schools give (ADR 0053), as in the web's account menu.
+                        add { MenuRow("Your circles", Icons.Lock) { app.navigator.push(Route.Circles) } }
+                    }
                     add { MenuRow("Notifications", Icons.Bell) { app.navigator.push(Route.NotificationSettings) } }
                     // Only adults are ever shown posts marked sensitive, or may mark one (ADR 0020).
                     if (app.me?.sensitive?.adult == true) add { MenuRow("Sensitive content", Icons.Sensitive) { app.navigator.push(Route.SensitiveSettings) } }

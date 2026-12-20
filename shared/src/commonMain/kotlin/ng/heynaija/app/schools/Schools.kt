@@ -42,9 +42,17 @@ data class FindableChoice(val value: String, val label: String, val hint: String
 
 /** Only me first: every school a member adds is private to them until they choose otherwise. */
 val FINDABLE_CHOICES = listOf(
-    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here."),
-    FindableChoice(FINDABLE_YEARS, "My years", "Members who were here in any of your years, once they add the school too."),
-    FindableChoice(FINDABLE_SCHOOL, "Anyone from this school", "Any member who adds this school, whatever their years."),
+    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here, and you’re in none of its circles."),
+    FindableChoice(
+        FINDABLE_YEARS,
+        "My years",
+        "Members who were here in any of your years, once they add the school too. You join your set’s circle if you finished here.",
+    ),
+    FindableChoice(
+        FINDABLE_SCHOOL,
+        "Anyone from this school",
+        "Any member who adds this school, whatever their years. You also join its circle for all years.",
+    ),
 )
 
 fun findableLabel(value: String): String = FINDABLE_CHOICES.firstOrNull { it.value == value }?.label ?: "Only me"

@@ -121,6 +121,9 @@ fun routeOf(link: String, web: String): Route? =
 /** Exactly a post's, a Gist's or a Games round's ID. */
 private val ID = Regex("^[0-9a-fA-F-]{36}$")
 
+/** A circle's ID: a UUID, as the web's isCircleId reads it. */
+private val CIRCLE_ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
 /** A member's handle, as a profile's address has it. */
 private val HANDLE = Regex("^[A-Za-z0-9_]{1,20}$")
 
@@ -143,6 +146,10 @@ private fun screenOf(parts: List<String>, query: Map<String, String>): Route? = 
     parts.size == 2 && parts[0] == "c" && Regex("^[a-z0-9]+(-[a-z0-9]+)*$").matches(parts[1]) -> Route.Community(parts[1])
     parts.firstOrNull() == "games" -> gamesRoute(parts.drop(1), query)
     parts.firstOrNull() == "schools" -> schoolsRoute(parts.drop(1), query)
+    // Circles (ADR 0053 in the web repository). The web's ?done= notes are the website's own.
+    parts == listOf("circles") -> Route.Circles
+    parts.size == 2 && parts[0] == "circles" && CIRCLE_ID.matches(parts[1]) -> Route.Circle(parts[1].lowercase())
+    parts.size == 3 && parts[0] == "circles" && CIRCLE_ID.matches(parts[1]) && parts[2] == "people" -> Route.CirclePeople(parts[1].lowercase())
     parts == listOf("report") -> reportRoute(query)
     else -> null
 }
@@ -234,10 +241,11 @@ private fun reportRoute(query: Map<String, String>): Route? {
 private fun prefilled(query: Map<String, String>, key: String): String? =
     query[key]?.let(::queryValue)?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 }
 
-/** A Find your set screen, which only a member with Find your set may open. */
+/** A Find your set screen, circles included, which only a member with Find your set may open. */
 val Route.schoolsLink: Boolean
     get() = this is Route.Schools || this is Route.AddSchool || this is Route.School || this is Route.SchoolPeople ||
-        this is Route.SchoolHistory || this is Route.SuggestSchoolChange || this is Route.SameSchool || this is Route.ReportSchool
+        this is Route.SchoolHistory || this is Route.SuggestSchoolChange || this is Route.SameSchool || this is Route.ReportSchool ||
+        this is Route.Circles || this is Route.Circle || this is Route.CirclePeople
 
 /** The tabs every game's page has, in the web's order (docs/games/GAMES.md). */
 val GAME_TABS = listOf("play", "leaderboard", "competitions", "posts")
