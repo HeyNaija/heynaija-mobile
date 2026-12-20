@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 // whole school, where only the people in it read and write. The API decides who is
 // in one; these follow its answers (the web's apps/web/lib/circles.ts).
 
-/** A set's circle: everyone who finished the school in one year. */
+/** A set's circle: everyone in one set at the school (ADR 0051: the year they finished, or the set they picked). */
 const val CIRCLE_SET = "set"
 
 /** A school's circle for all its years. */

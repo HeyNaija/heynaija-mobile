@@ -377,7 +377,7 @@ private fun Title(circle: Circle) {
                 ) {
                     Text(
                         buildAnnotatedString {
-                            append(if (circle.kind == CIRCLE_SET) "Everyone who finished in ${circle.year} at " else "Everyone from every year at ")
+                            append(if (circle.kind == CIRCLE_SET) "Everyone in the ${circle.year} set at " else "Everyone from every year at ")
                             withStyle(SpanStyle(color = colors.accentStrong, fontWeight = FontWeight.Medium)) { append(school.name) }
                         },
                         style = MaterialTheme.typography.bodyMedium,

@@ -22,7 +22,7 @@ fun circleMembersText(members: Int, joined: Boolean = true): String {
 /** Who can see what is posted in a circle, said plainly, as ADR 0053 asks. */
 fun circlePrivacyText(circle: Circle): String {
     val who = if (circle.kind == CIRCLE_SET) {
-        "people who added ${circle.school.name} and finished there in ${circle.year}"
+        "people who added ${circle.school.name} and are in its ${circle.year} set"
     } else {
         "people who added ${circle.school.name} and chose Anyone from this school"
     }
@@ -32,7 +32,7 @@ fun circlePrivacyText(circle: Circle): String {
 /** What a circle with nobody else in it says: who will join it. */
 fun circleAloneText(circle: Circle): String =
     if (circle.kind == CIRCLE_SET) {
-        "No one else is in this circle yet. Anyone who adds ${circle.school.name} with ${circle.year} as their last year, and lets their years find them, joins it."
+        "No one else is in this circle yet. Anyone who adds ${circle.school.name} in its ${circle.year} set, and lets their years find them, joins it."
     } else {
         "No one else is in this circle yet. Anyone who adds ${circle.school.name} and chooses Anyone from this school joins it."
     }

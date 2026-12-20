@@ -207,7 +207,7 @@ private fun CircleLists(circles: SortedCircles, state: CirclesState, viewModel: 
         item(key = "intro") {
             Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                 Text(
-                    "A circle is a private place for the people from one of your schools: your set, who finished in the same year as you, and everyone from the school. Only the people in a circle see what is posted there.",
+                    "A circle is a private place for the people from one of your schools: your set, the class you were in, and everyone from the school. Only the people in a circle see what is posted there.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.muted,
                 )

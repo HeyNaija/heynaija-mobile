@@ -32,10 +32,10 @@ class CirclesTest {
     @Test
     fun aCircleSaysPlainlyWhoCanSeeItAndThatAnyoneCanAddASchool() {
         val set = circlePrivacyText(circle())
-        assertTrue(set.startsWith("Only people who added SDA Secondary School, Eleyi and finished there in 2009 can see"), set)
+        assertTrue(set.startsWith("Only people who added SDA Secondary School, Eleyi and are in its 2009 set can see"), set)
         assertTrue(set.endsWith("HeyNaija doesn’t check who went where, so anyone can add a school."), set)
         assertTrue("chose Anyone from this school" in circlePrivacyText(circle(kind = CIRCLE_ALL_YEARS, year = null)))
-        assertTrue("with 2009 as their last year" in circleAloneText(circle()))
+        assertTrue("in its 2009 set" in circleAloneText(circle()))
         assertTrue("chooses Anyone from this school joins it" in circleAloneText(circle(kind = CIRCLE_ALL_YEARS, year = null)))
     }
 
