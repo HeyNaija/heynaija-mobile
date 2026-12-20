@@ -131,6 +131,33 @@ class SchoolsTest {
         assertEquals(listOf(PeopleList.Set, PeopleList.Years, PeopleList.School), peopleListsFor(leftEarly = false, findable = FINDABLE_SCHOOL))
         assertEquals(listOf(PeopleList.Years, PeopleList.School), peopleListsFor(leftEarly = true, findable = FINDABLE_SCHOOL))
         assertEquals(listOf(PeopleList.Set, PeopleList.Years), peopleListsFor(leftEarly = false, findable = FINDABLE_ONLY_ME))
+        // Someone who left early and picked the set they were in has one (ADR 0051).
+        assertEquals(listOf(PeopleList.Set, PeopleList.Years), peopleListsFor(leftEarly = true, findable = FINDABLE_YEARS, setYear = 2009))
+    }
+
+    @Test
+    fun yourSetIsTheYearYouFinishedOrTheOneYouPicked() {
+        assertEquals(2009, setYearOf(SchoolEntry(2003, 2009, false)))
+        assertEquals(2009, setYearOf(SchoolEntry(2003, 2010, false, setYear = 2009)))
+        assertNull(setYearOf(SchoolEntry(2003, 2007, true)))
+        assertEquals(2009, setYearOf(SchoolEntry(2003, 2007, true, setYear = 2009)))
+
+        val form = YearsForm()
+        form.fill(SchoolEntry(2003, 2007, true, null, FINDABLE_YEARS, setYear = 2009))
+        assertEquals("2009", form.setYear)
+        // The set always goes from the form: what is there, or null to clear it.
+        assertEquals(2009, form.entry()!!.setYear)
+        assertTrue(form.entry()!!.sendSetYear)
+        form.setYear = ""
+        assertNull(form.entry()!!.setYear)
+        assertTrue(form.entry()!!.sendSetYear)
+        assertNull(form.setProblem())
+        // Not a year: said before anything goes.
+        form.setYear = "20"
+        assertEquals(SET_YEAR_NEEDED, form.setProblem())
+        assertNull(form.entry())
+        // An entry read from the API is not sent with its set unless the form says so.
+        assertFalse(SchoolEntry(2003, 2009, false, setYear = 2008).sendSetYear)
     }
 
     @Test

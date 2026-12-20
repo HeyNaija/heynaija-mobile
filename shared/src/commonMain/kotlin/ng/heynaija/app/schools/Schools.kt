@@ -46,7 +46,7 @@ val FINDABLE_CHOICES = listOf(
     FindableChoice(
         FINDABLE_YEARS,
         "My years",
-        "Members who were here in any of your years, once they add the school too. You join your set’s circle if you finished here.",
+        "Members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.",
     ),
     FindableChoice(
         FINDABLE_SCHOOL,
@@ -153,10 +153,13 @@ fun resultPeople(school: SchoolResult, year: Int?): String {
     }
 }
 
-/** The lists a member gets at a school: no set if they left early, the rest of the school only if they let all of it find them. */
-fun peopleListsFor(leftEarly: Boolean, findable: String): List<PeopleList> = PeopleList.entries.filter {
+/**
+ * The lists a member gets at a school: no set if they are in none (they left early and
+ * picked no set), the rest of the school only if they let all of it find them.
+ */
+fun peopleListsFor(leftEarly: Boolean, findable: String, setYear: Int? = null): List<PeopleList> = PeopleList.entries.filter {
     when (it) {
-        PeopleList.Set -> !leftEarly
+        PeopleList.Set -> setYear != null || !leftEarly
         PeopleList.School -> findable == FINDABLE_SCHOOL
         PeopleList.Years -> true
     }
@@ -171,7 +174,7 @@ fun peopleListTitle(list: PeopleList, endYear: Int): String = when (list) {
 
 /** What a list says about itself under its heading. */
 fun peopleListHint(list: PeopleList): String = when (list) {
-    PeopleList.Set -> "People who finished the same year as you."
+    PeopleList.Set -> "People in the same set as you: they finished that year, or were in that class."
     PeopleList.Years -> "Your seniors and juniors: people who were here in some of your years."
     PeopleList.School -> "People from other years who also let anyone from this school find them."
 }
@@ -277,6 +280,14 @@ fun yearInput(text: String): String = text.filter { it in '0'..'9' }.take(4)
 
 /** The words when a member has not given both years. */
 const val YEARS_NEEDED = "Give the year you started and the year you finished, like 2003 and 2009."
+
+/** The years form's set field (ADR 0051, picking your set), in the website's words. */
+const val SET_YEAR_LABEL = "Your set, if it isn’t the year you finished"
+const val SET_YEAR_HINT = "If you left early or repeated a class, give the year your class finished. Leave it empty otherwise."
+const val SET_YEAR_NEEDED = "Give your set as a year, like 2009, or leave it empty."
+
+/** The set a member is in at a school, by the year it finished, or null when they are in none (the API's rule). */
+fun setYearOf(entry: SchoolEntry): Int? = entry.setYear ?: if (entry.leftEarly) null else entry.endYear
 
 /**
  * Whether the API said Find your set is not open to this member: 404 without a code

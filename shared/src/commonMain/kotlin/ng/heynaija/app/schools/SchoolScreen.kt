@@ -196,7 +196,7 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
                 if (mine?.findable == FINDABLE_ONLY_ME) runCatching { app.api.mySchools().firstOrNull { it.slug == school.slug } }.getOrNull() else null
             }
             val lists = if (mine == null || mine.findable == FINDABLE_ONLY_ME) emptyList()
-            else peopleListsFor(mine.leftEarly, mine.findable)
+            else peopleListsFor(mine.leftEarly, mine.findable, mine.setYear)
                 .map { list -> async { schoolListAnswer(list) { app.api.schoolPeople(school.slug, list, FIRST_FEW) } } }
                 .awaitAll()
             Triple(lists, counts.await(), circles.await())
@@ -323,7 +323,7 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
         if (_state.value.saving) return
         val entry = years.entry(whoIsWho = true)
         if (entry == null) {
-            _state.update { it.copy(entryError = YEARS_NEEDED, saved = null) }
+            _state.update { it.copy(entryError = years.setProblem() ?: YEARS_NEEDED, saved = null) }
             return
         }
         // The place chosen must be one of this school's.
@@ -466,13 +466,15 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
 @Composable
 private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScreenState, viewModel: SchoolViewModel) {
     val app = LocalApp.current
+    // Your set: the year you finished, or the one you picked (ADR 0051).
+    val setYear = setYearOf(mine) ?: mine.endYear
     Panel {
         PanelTitle("Who’s here", "You and the people here see each other, or neither does.")
         if (state.found) Note("Your years can find you here now, and you see the people from your years who chose the same.")
         if (mine.findable == FINDABLE_ONLY_ME) {
             val counts = state.counts
             Text(
-                onlyMeText(counts?.set, counts?.years ?: People.None, mine.endYear),
+                onlyMeText(counts?.set, counts?.years ?: People.None, setYear),
                 style = MaterialTheme.typography.bodyLarge,
                 color = HeyNaija.colors.ink,
             )
@@ -483,7 +485,7 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
             for (answer in state.lists) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        peopleListTitle(answer.list, mine.endYear),
+                        peopleListTitle(answer.list, setYear),
                         Modifier.padding(top = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall,
                         color = HeyNaija.colors.ink,
@@ -491,12 +493,12 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
                     Hint(peopleListHint(answer.list))
                     when {
                         answer.busy -> Hint(LISTS_BUSY)
-                        answer.refused -> Hint(emptyPeopleText(answer.list, mine.endYear))
+                        answer.refused -> Hint(emptyPeopleText(answer.list, setYear))
                         else -> {
                             PeopleRows(
                                 answer.members,
                                 answer.list,
-                                mine.endYear,
+                                setYear,
                                 state.hiding,
                                 onOpen = { app.navigator.push(Route.Profile(it)) },
                                 onFollow = viewModel::toggleFollow,
@@ -504,7 +506,7 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
                             )
                             if (answer.cursor != null) {
                                 SecondaryButton(
-                                    seeAllText(answer.list, answer.total, mine.endYear),
+                                    seeAllText(answer.list, answer.total, setYear),
                                     { app.navigator.push(Route.SchoolPeople(school.slug, answer.list)) },
                                     Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )
@@ -604,7 +606,7 @@ private fun MembersHere(school: SchoolPage) {
                 for (set in school.sets) Chip("${set.year} set · ${grouped(set.people)} people")
             }
         }
-        Hint("A set is listed once 3 people who finished that year have added the school. Counts leave you out.")
+        Hint("A set is listed once 3 people from it have added the school. Counts leave you out.")
     }
 }
 

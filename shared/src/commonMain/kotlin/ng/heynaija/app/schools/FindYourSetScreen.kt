@@ -444,7 +444,7 @@ private fun YourSchools(schools: List<MySchool>, circles: List<Circle>) {
                     color = colors.muted,
                 )
                 Spacer(Modifier.height(6.dp))
-                school.set?.let { Count("Your ${school.entry.endYear} set:", peopleText(it)) }
+                school.set?.let { Count("Your ${setYearOf(school.entry) ?: school.entry.endYear} set:", peopleText(it)) }
                 Count("Around your years:", peopleText(school.years))
                 Text(
                     action,

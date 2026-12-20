@@ -122,7 +122,7 @@ class SchoolPeopleViewModel(private val app: AppState, private val slug: String,
         val school = app.api.school(slug)
         val mine = school.mine
         // Not yours, Only me, or a list you do not get: the school's page says why.
-        if (school.mergedInto != null || mine == null || mine.findable == FINDABLE_ONLY_ME || list !in peopleListsFor(mine.leftEarly, mine.findable)) {
+        if (school.mergedInto != null || mine == null || mine.findable == FINDABLE_ONLY_ME || list !in peopleListsFor(mine.leftEarly, mine.findable, mine.setYear)) {
             app.navigator.replace(Route.School(school.mergedInto ?: school.slug))
             return
         }
@@ -267,7 +267,7 @@ fun SchoolPeopleScreen(route: Route.SchoolPeople) {
             val colors = HeyNaija.colors
             Column {
                 Text(
-                    if (mine != null) peopleListTitle(route.list, mine.endYear) else "Find your set",
+                    if (mine != null) peopleListTitle(route.list, setYearOf(mine) ?: mine.endYear) else "Find your set",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                     maxLines = 1,
@@ -281,7 +281,7 @@ fun SchoolPeopleScreen(route: Route.SchoolPeople) {
             state.closed != null -> Problem(state.closed!!, onRetry = null)
             !state.loaded && state.failed -> Problem("This list could not be loaded. Check your connection and try again.", viewModel::load)
             school == null || mine == null -> Loading()
-            else -> PeopleList(school, mine.endYear, mine.hidden, state, viewModel)
+            else -> PeopleList(school, setYearOf(mine) ?: mine.endYear, mine.hidden, state, viewModel)
         }
     }
 }

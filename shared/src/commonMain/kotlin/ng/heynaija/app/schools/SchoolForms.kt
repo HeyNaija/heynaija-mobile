@@ -128,14 +128,21 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
     /** Who is who (ADR 0051), on a school's own page only: the name they went by, and their class or course. */
     var knownAs by mutableStateOf("")
     var classOrCourse by mutableStateOf("")
+    /** Your set, if it isn't the year you finished (ADR 0051): empty for the year you finished. */
+    var setYear by mutableStateOf("")
+
+    /** What is wrong with the set field before it can go, or null. */
+    fun setProblem(): String? = if (setYear.isNotBlank() && yearOf(setYear) == null) SET_YEAR_NEEDED else null
 
     /**
-     * The entry to send, or null when either year is not one. With [whoIsWho], the two
-     * who is who fields go too, blank to empty them; without, they are left as they are.
+     * The entry to send, or null when either year, or the set, is not one. With
+     * [whoIsWho], the two who is who fields go too, blank to empty them; without, they
+     * are left as they are. The set always goes: empty clears it.
      */
     fun entry(whoIsWho: Boolean = false): SchoolEntry? {
         val start = yearOf(startYear) ?: return null
         val end = yearOf(endYear) ?: return null
+        if (setProblem() != null) return null
         return SchoolEntry(
             start,
             end,
@@ -144,6 +151,8 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
             findable,
             knownAs = if (whoIsWho) knownAs.trim() else null,
             classOrCourse = if (whoIsWho) classOrCourse.trim() else null,
+            setYear = yearOf(setYear),
+            sendSetYear = true,
         )
     }
 
@@ -155,6 +164,7 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
         siteId = entry.siteId.orEmpty()
         knownAs = entry.knownAs.orEmpty()
         classOrCourse = entry.classOrCourse.orEmpty()
+        setYear = entry.setYear?.toString().orEmpty()
     }
 }
 
@@ -495,10 +505,18 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
                 YearField(form.endYear, { form.endYear = it }, "Finished", Modifier.weight(1f), placeholder = "2009")
             }
             Hint(
-                if (secondary) "The year you finished is your set: \"2009 set\". Add a secondary school once you have finished there."
+                if (secondary) "Your set is usually the year you finished: \"2009 set\". Add a secondary school once you have finished there."
                 else "The year you finished, or the year you expect to finish.",
             )
             CheckChoice("I left before finishing", form.leftEarly) { form.leftEarly = it }
+            Field(
+                form.setYear,
+                { form.setYear = yearInput(it) },
+                SET_YEAR_LABEL,
+                placeholder = "2009",
+                keyboardType = KeyboardType.Number,
+                hint = SET_YEAR_HINT,
+            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChoiceGroup("Who can find you here") {
