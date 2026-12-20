@@ -104,6 +104,13 @@ data class SchoolEntry(
     val hidden: Int = 0,
     /** On a school's page only: the school a merge moved them from (ADR 0052), which "This isn't my school" goes back to. */
     val mergedFrom: SchoolRef? = null,
+    /**
+     * Who is who (ADR 0051): the name they went by there, and their class or house, or
+     * course. Null when not given. Sent only when not null: null leaves it as it is, and
+     * "" empties it.
+     */
+    val knownAs: String? = null,
+    val classOrCourse: String? = null,
 )
 
 /** One of the member's schools: their years, and how many from their set and their years have added it too. */
@@ -218,6 +225,9 @@ data class SchoolPerson(
     val startYear: Int = 0,
     val endYear: Int = 0,
     val leftEarly: Boolean = false,
+    /** Who is who (ADR 0051): the name they went by there, and their class or course, when they gave them. */
+    val knownAs: String? = null,
+    val classOrCourse: String? = null,
 )
 
 /** A page of a list, newest added first. [total] comes with the first page only. */

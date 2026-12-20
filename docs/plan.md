@@ -199,7 +199,10 @@ What the apps do now, what comes next, and what the backend
   Yes or No, Withdraw and Undo; Suggest a change; Same school as another?; This
   isn't my school after a merge; and Report this school. Site moderators also get
   Lock, Unlock and Undo now. Country names come from the phone, in English as on
-  the website, and links to `/schools` pages open their screens.
+  the website, and links to `/schools` pages open their screens. Who is who (ADR
+  0051): on a school's page, "How people there knew you" takes the name you went
+  by and your class or house (or course); both show as "At school: …" in that
+  school's lists and in Settings.
 - **Settings:** profile name, bio and photo; deleting the account (with the
   sign-in again the API asks for) or calling it off; links to the rules and
   privacy notice. Changing the email or handle is on the web for now. Under

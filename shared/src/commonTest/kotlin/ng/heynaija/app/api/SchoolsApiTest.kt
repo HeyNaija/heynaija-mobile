@@ -139,6 +139,27 @@ class SchoolsApiTest {
     }
 
     @Test
+    fun whoIsWhoGoesOnlyWhenGivenAndReadsInTheLists() = runTest {
+        val server = FakeServer { request ->
+            when {
+                request.url.encodedPath.endsWith("/people") -> HttpStatusCode.OK to """{ "members": [ { "handle": "ada", "startYear": 2003, "endYear": 2009,
+                    "knownAs": "Ada Nwosu", "classOrCourse": "SS3B" }, { "handle": "bayo", "startYear": 2004, "endYear": 2009 } ] }"""
+                else -> HttpStatusCode.OK to """{ "added": false }"""
+            }
+        }
+        val people = server.api.schoolPeople("sda", PeopleList.Set)
+        assertEquals("Ada Nwosu", people.members[0].knownAs)
+        assertEquals("SS3B", people.members[0].classOrCourse)
+        assertEquals(null, people.members[1].knownAs)
+        // Blank empties the name; the class goes as typed.
+        server.api.setSchoolEntry("sda", SchoolEntry(2003, 2009, false, null, FINDABLE_YEARS, knownAs = "", classOrCourse = "SS3B"))
+        assertEquals(
+            """{"startYear":2003,"endYear":2009,"leftEarly":false,"siteId":null,"findable":"years","onProfile":false,"knownAs":"","classOrCourse":"SS3B"}""",
+            (server.requests[1].body as TextContent).text,
+        )
+    }
+
+    @Test
     fun removingASchoolAlreadyGoneIsDone() = runTest {
         FakeServer { HttpStatusCode.NotFound to """{ "code": "not_found", "message": "That school is not on your list." }""" }.api.removeSchool("sda")
     }

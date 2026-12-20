@@ -14,12 +14,35 @@ import ng.heynaija.app.api.FINDABLE_YEARS
 import ng.heynaija.app.api.NotificationSchool
 import ng.heynaija.app.api.People
 import ng.heynaija.app.api.PeopleList
+import ng.heynaija.app.api.SchoolEntry
 import ng.heynaija.app.api.SchoolPlace
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.platform.CountryNames
 
 class SchoolsTest {
     private val countries = CountryNames { code -> mapOf("GH" to "Ghana", "GB" to "United Kingdom", "AX" to "Åland Islands", "CI" to "Côte d’Ivoire")[code] }
+
+    @Test
+    fun whoIsWhoReadsAsOneLineAndGoesOnlyFromTheSchoolsPage() {
+        assertEquals("Ada Nwosu · SS3B", whoIsWhoText("Ada Nwosu", "SS3B"))
+        assertEquals("SS3B", whoIsWhoText(null, " SS3B "))
+        assertEquals("Ada Nwosu", whoIsWhoText("Ada Nwosu", ""))
+        assertNull(whoIsWhoText(" ", null))
+        assertEquals("Class or house", classOrCourseLabel("secondary_school"))
+        assertEquals("Course or department", classOrCourseLabel("university"))
+
+        val form = YearsForm()
+        form.fill(SchoolEntry(2003, 2009, false, null, FINDABLE_YEARS, knownAs = "Ada Nwosu", classOrCourse = null))
+        assertEquals("Ada Nwosu", form.knownAs)
+        assertEquals("", form.classOrCourse)
+        form.knownAs = "  Ada  "
+        // From a school's page: both go, blank to empty them.
+        assertEquals("Ada", form.entry(whoIsWho = true)!!.knownAs)
+        assertEquals("", form.entry(whoIsWho = true)!!.classOrCourse)
+        // From anywhere else: left out, so they stay as they are.
+        assertNull(form.entry()!!.knownAs)
+        assertNull(form.entry()!!.classOrCourse)
+    }
 
     @Test
     fun countsSayAFewForOneOrTwoAndNeverInventANumber() {
