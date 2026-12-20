@@ -267,7 +267,7 @@ fun SchoolPeopleScreen(route: Route.SchoolPeople) {
             val colors = HeyNaija.colors
             Column {
                 Text(
-                    if (mine != null) peopleListTitle(route.list, setYearOf(mine) ?: mine.endYear) else "Find your set",
+                    if (mine != null) peopleListTitle(route.list, setsNamed(mine)) else "Find your set",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                     maxLines = 1,
@@ -281,13 +281,13 @@ fun SchoolPeopleScreen(route: Route.SchoolPeople) {
             state.closed != null -> Problem(state.closed!!, onRetry = null)
             !state.loaded && state.failed -> Problem("This list could not be loaded. Check your connection and try again.", viewModel::load)
             school == null || mine == null -> Loading()
-            else -> PeopleList(school, setYearOf(mine) ?: mine.endYear, mine.hidden, state, viewModel)
+            else -> PeopleList(school, setsNamed(mine), mine.hidden, state, viewModel)
         }
     }
 }
 
 @Composable
-private fun PeopleList(school: SchoolPage, endYear: Int, hidden: Int, state: SchoolPeopleState, viewModel: SchoolPeopleViewModel) {
+private fun PeopleList(school: SchoolPage, sets: List<Int>, hidden: Int, state: SchoolPeopleState, viewModel: SchoolPeopleViewModel) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val scroll = viewModel.scroll
@@ -311,7 +311,7 @@ private fun PeopleList(school: SchoolPage, endYear: Int, hidden: Int, state: Sch
             item(key = "intro") {
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "${peopleListHint(people.list)} You and they see each other, or neither does.",
+                        "${peopleListHint(people.list, sets)} You and they see each other, or neither does.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.muted,
                     )
@@ -330,7 +330,7 @@ private fun PeopleList(school: SchoolPage, endYear: Int, hidden: Int, state: Sch
                     }
                 }
                 people.members.isEmpty() -> item(key = "empty") {
-                    Card { Box(Modifier.padding(16.dp)) { Hint(emptyPeopleText(people.list, endYear)) } }
+                    Card { Box(Modifier.padding(16.dp)) { Hint(emptyPeopleText(people.list, sets)) } }
                 }
                 else -> items(people.members, key = { it.handle }, contentType = { "person" }) { person ->
                     Card {

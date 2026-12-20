@@ -147,30 +147,99 @@ class SchoolsTest {
         assertEquals("2009", form.setYear)
         // The set always goes from the form: what is there, or null to clear it.
         assertEquals(2009, form.entry()!!.setYear)
-        assertTrue(form.entry()!!.sendSetYear)
+        assertTrue(form.entry()!!.sendSets)
         form.setYear = ""
         assertNull(form.entry()!!.setYear)
-        assertTrue(form.entry()!!.sendSetYear)
+        assertTrue(form.entry()!!.sendSets)
         assertNull(form.setProblem())
         // Not a year: said before anything goes.
         form.setYear = "20"
         assertEquals(SET_YEAR_NEEDED, form.setProblem())
         assertNull(form.entry())
         // An entry read from the API is not sent with its set unless the form says so.
-        assertFalse(SchoolEntry(2003, 2009, false, setYear = 2008).sendSetYear)
+        assertFalse(SchoolEntry(2003, 2009, false, setYear = 2008).sendSets)
+    }
+
+    @Test
+    fun aMemberCanBeInTwoSets() {
+        // Their set and their other set, oldest first; none when they left early with no set.
+        assertEquals(listOf(2009), setsOf(SchoolEntry(2003, 2009, false)))
+        assertEquals(listOf(2009, 2010), setsOf(SchoolEntry(2003, 2010, false, otherSetYear = 2009)))
+        assertEquals(listOf(2008, 2009), setsOf(SchoolEntry(2003, 2007, true, setYear = 2009, otherSetYear = 2008)))
+        assertEquals(listOf(2009), setsOf(SchoolEntry(2003, 2009, false, otherSetYear = 2009)))
+        assertEquals(emptyList<Int>(), setsOf(SchoolEntry(2003, 2007, true)))
+        // A screen names the year they finished when they are in none.
+        assertEquals(listOf(2007), setsNamed(SchoolEntry(2003, 2007, true)))
+        assertEquals(listOf(2009, 2010), setsNamed(SchoolEntry(2003, 2010, false, otherSetYear = 2009)))
+    }
+
+    @Test
+    fun twoSetsAreNamedTogether() {
+        assertEquals("Your 2009 set", yourSetsText(listOf(2009), capital = true))
+        assertEquals("your 2009 set", yourSetsText(listOf(2009)))
+        assertEquals("Your 2009 and 2010 sets", yourSetsText(listOf(2009, 2010), capital = true))
+        assertEquals("your 2009 and 2010 sets", yourSetsText(listOf(2009, 2010)))
+
+        val two = listOf(2009, 2010)
+        assertEquals("Your 2009 and 2010 sets", peopleListTitle(PeopleList.Set, two))
+        assertEquals("Around your years", peopleListTitle(PeopleList.Years, two))
+        assertEquals("People in either of your sets: they finished one of those years, or were in that class.", peopleListHint(PeopleList.Set, two))
+        assertEquals("Your seniors and juniors: people who were here in some of your years.", peopleListHint(PeopleList.Years, two))
+        assertEquals("See all 12 from your 2009 and 2010 sets", seeAllText(PeopleList.Set, 12, two))
+        assertEquals(
+            "Nobody from your 2009 and 2010 sets can be shown yet. People show here once they add this school and let their years find them.",
+            emptyPeopleText(PeopleList.Set, two),
+        )
+        assertEquals(
+            "A few people from your 2009 and 2010 sets added this school. You chose Only me here, so you see who they are only once you let them see you too.",
+            onlyMeText(People.AFew, People.None, two),
+        )
+    }
+
+    @Test
+    fun theYearsFormTakesAnOtherSet() {
+        val form = YearsForm("2003", "2010")
+        // Kept out of the way until asked for: empty, and nothing to clear.
+        assertFalse(form.otherSetOpen)
+        assertNull(form.entry()!!.otherSetYear)
+        assertTrue(form.entry()!!.sendSets)
+
+        form.otherSetYear = "2009"
+        assertEquals(2009, form.entry()!!.otherSetYear)
+        // Empty clears it.
+        form.otherSetYear = " "
+        assertNull(form.otherSetProblem())
+        assertNull(form.entry()!!.otherSetYear)
+        // Not a year: said before anything goes.
+        form.otherSetYear = "201"
+        assertEquals(OTHER_SET_YEAR_NEEDED, form.otherSetProblem())
+        assertEquals("Give your other set as a year, like 2010, or leave it empty.", form.otherSetProblem())
+        assertNull(form.setProblem())
+        assertNull(form.entry())
+
+        // An entry with an other set opens the field, filled; one without keeps it closed.
+        val filled = YearsForm()
+        filled.fill(SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS, otherSetYear = 2009))
+        assertTrue(filled.otherSetOpen)
+        assertEquals("2009", filled.otherSetYear)
+        assertEquals(2009, filled.entry()!!.otherSetYear)
+        filled.fill(SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS))
+        assertFalse(filled.otherSetOpen)
+        assertEquals("", filled.otherSetYear)
     }
 
     @Test
     fun theListsSayWhoTheyAre() {
-        assertEquals("Your 2009 set", peopleListTitle(PeopleList.Set, 2009))
-        assertEquals("Around your years", peopleListTitle(PeopleList.Years, 2009))
-        assertEquals("Others from this school", peopleListTitle(PeopleList.School, 2009))
-        assertEquals("See all 12 from your 2009 set", seeAllText(PeopleList.Set, 12, 2009))
-        assertEquals("See all 1,200 around your years", seeAllText(PeopleList.Years, 1200, 2009))
-        assertEquals("See all from other years", seeAllText(PeopleList.School, null, 2009))
+        assertEquals("Your 2009 set", peopleListTitle(PeopleList.Set, listOf(2009)))
+        assertEquals("Around your years", peopleListTitle(PeopleList.Years, listOf(2009)))
+        assertEquals("Others from this school", peopleListTitle(PeopleList.School, listOf(2009)))
+        assertEquals("See all 12 from your 2009 set", seeAllText(PeopleList.Set, 12, listOf(2009)))
+        assertEquals("See all 1,200 around your years", seeAllText(PeopleList.Years, 1200, listOf(2009)))
+        assertEquals("See all from other years", seeAllText(PeopleList.School, null, listOf(2009)))
         assertEquals("1 person", totalText(1))
         assertEquals("30 people", totalText(30))
-        assertTrue(emptyPeopleText(PeopleList.Set, 2009).startsWith("Nobody from your 2009 set can be shown yet."))
+        assertTrue(emptyPeopleText(PeopleList.Set, listOf(2009)).startsWith("Nobody from your 2009 set can be shown yet."))
+        assertEquals("People in the same set as you: they finished that year, or were in that class.", peopleListHint(PeopleList.Set, listOf(2009)))
         assertEquals("You hid 1 person from your lists here.", hiddenText(1))
         assertEquals("You hid 3 people from your lists here.", hiddenText(3))
         assertEquals("Show them again", showAgainText(1))
@@ -181,10 +250,10 @@ class SchoolsTest {
     @Test
     fun onlyMeSaysHowManyWithoutNames() {
         val tail = " You chose Only me here, so you see who they are only once you let them see you too."
-        assertEquals("A few people from your 2009 set and 4 people from around your years added this school.$tail", onlyMeText(People.AFew, People.Count(4), 2009))
-        assertEquals("4 people from around your years added this school.$tail", onlyMeText(null, People.Count(4), 2009))
-        assertEquals("A few people from your 2009 set added this school.$tail", onlyMeText(People.AFew, People.None, 2009))
-        assertEquals("Nobody from your years has added this school yet.$tail", onlyMeText(People.None, People.None, 2009))
+        assertEquals("A few people from your 2009 set and 4 people from around your years added this school.$tail", onlyMeText(People.AFew, People.Count(4), listOf(2009)))
+        assertEquals("4 people from around your years added this school.$tail", onlyMeText(null, People.Count(4), listOf(2009)))
+        assertEquals("A few people from your 2009 set added this school.$tail", onlyMeText(People.AFew, People.None, listOf(2009)))
+        assertEquals("Nobody from your years has added this school yet.$tail", onlyMeText(People.None, People.None, listOf(2009)))
     }
 
     @Test
@@ -216,6 +285,11 @@ class SchoolsTest {
         assertEquals("Could not add it. Check each field.", refusalWords(refusal(400, null, "✖ Invalid input"), "Could not add it. Check each field."))
         assertEquals("Could not add it. Check each field.", refusalWords(ApiException(400, null, null), "Could not add it. Check each field."))
         assertEquals("Fallback", refusalWords(IllegalStateException("x"), "Fallback"))
+        // A second set the API refuses says why, as a refused set does.
+        assertEquals(
+            "Your two sets can be at most 2 years apart.",
+            refusalWords(refusal(400, "other_set", "Your two sets can be at most 2 years apart."), "Could not save it. Check your years."),
+        )
         // Find your set is not open: the flag is off (a 404 with no code), or the member is under 18.
         assertTrue(schoolsClosed(ApiException(404, null, "Cannot GET /v1/me/schools")))
         assertTrue(schoolsClosed(refusal(403, "adults_only", "Find your set is for members aged 18 and over.")))

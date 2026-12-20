@@ -118,8 +118,14 @@ data class SchoolEntry(
      * Null: the year they finished, or no set if they left early ([setYearOf]).
      */
     val setYear: Int? = null,
-    /** Send [setYear] (null clears it): only from the years form. Left out, the API keeps it as it is. */
-    @Transient val sendSetYear: Boolean = false,
+    /**
+     * A second set there, by the year it finished, for someone who repeated a class or
+     * spent an extra year (ADR 0051): never their set, and only while they have one.
+     * Null: no second set ([setsOf]).
+     */
+    val otherSetYear: Int? = null,
+    /** Send [setYear] and [otherSetYear] (null clears each): only from the years form. Left out, the API keeps them as they are. */
+    @Transient val sendSets: Boolean = false,
 )
 
 /** One of the member's schools: their years, and how many from their set and their years have added it too. */
@@ -133,7 +139,7 @@ data class MySchool(
     val closedYear: Int? = null,
     val entry: SchoolEntry = SchoolEntry(),
     val addedAt: String = "",
-    /** People in the member's set (ADR 0051); null when they are in none. */
+    /** People in the member's sets, both when they are in two (ADR 0051); null when they are in none. */
     val set: People? = null,
     /** People whose years overlap theirs. */
     val years: People = People.None,
@@ -205,7 +211,7 @@ data class SchoolPage(
 
 /** The lists of people at one of the member's schools (ADR 0051), as the API names them. */
 enum class PeopleList(val key: String) {
-    /** People in the member's set. */
+    /** People in the member's set, or in either of them when they are in two. */
     Set("set"),
     /** People whose years overlap, outside the set: seniors and juniors. */
     Years("years"),

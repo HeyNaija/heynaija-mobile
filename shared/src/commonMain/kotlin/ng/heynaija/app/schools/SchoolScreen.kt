@@ -323,7 +323,7 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
         if (_state.value.saving) return
         val entry = years.entry(whoIsWho = true)
         if (entry == null) {
-            _state.update { it.copy(entryError = years.setProblem() ?: YEARS_NEEDED, saved = null) }
+            _state.update { it.copy(entryError = years.setProblem() ?: years.otherSetProblem() ?: YEARS_NEEDED, saved = null) }
             return
         }
         // The place chosen must be one of this school's.
@@ -466,15 +466,15 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
 @Composable
 private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScreenState, viewModel: SchoolViewModel) {
     val app = LocalApp.current
-    // Your set: the year you finished, or the one you picked (ADR 0051).
-    val setYear = setYearOf(mine) ?: mine.endYear
+    // Your sets: the year you finished, or the one you picked, and your other set if any (ADR 0051).
+    val sets = setsNamed(mine)
     Panel {
         PanelTitle("Who’s here", "You and the people here see each other, or neither does.")
         if (state.found) Note("Your years can find you here now, and you see the people from your years who chose the same.")
         if (mine.findable == FINDABLE_ONLY_ME) {
             val counts = state.counts
             Text(
-                onlyMeText(counts?.set, counts?.years ?: People.None, setYear),
+                onlyMeText(counts?.set, counts?.years ?: People.None, sets),
                 style = MaterialTheme.typography.bodyLarge,
                 color = HeyNaija.colors.ink,
             )
@@ -485,20 +485,20 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
             for (answer in state.lists) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        peopleListTitle(answer.list, setYear),
+                        peopleListTitle(answer.list, sets),
                         Modifier.padding(top = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall,
                         color = HeyNaija.colors.ink,
                     )
-                    Hint(peopleListHint(answer.list))
+                    Hint(peopleListHint(answer.list, sets))
                     when {
                         answer.busy -> Hint(LISTS_BUSY)
-                        answer.refused -> Hint(emptyPeopleText(answer.list, setYear))
+                        answer.refused -> Hint(emptyPeopleText(answer.list, sets))
                         else -> {
                             PeopleRows(
                                 answer.members,
                                 answer.list,
-                                setYear,
+                                sets,
                                 state.hiding,
                                 onOpen = { app.navigator.push(Route.Profile(it)) },
                                 onFollow = viewModel::toggleFollow,
@@ -506,7 +506,7 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
                             )
                             if (answer.cursor != null) {
                                 SecondaryButton(
-                                    seeAllText(answer.list, answer.total, setYear),
+                                    seeAllText(answer.list, answer.total, sets),
                                     { app.navigator.push(Route.SchoolPeople(school.slug, answer.list)) },
                                     Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )

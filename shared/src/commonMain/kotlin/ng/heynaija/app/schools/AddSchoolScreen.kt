@@ -102,6 +102,7 @@ class AddSchoolViewModel(private val app: AppState, prefill: SchoolPrefill) : Vi
         place.inNigeria && place.state.isEmpty() -> "Choose the state it is in."
         place.town.isBlank() -> if (place.inNigeria) "Give the town or area it is in." else "Give the city or town it is in."
         years.setProblem() != null -> years.setProblem()
+        years.otherSetProblem() != null -> years.otherSetProblem()
         years.entry() == null -> YEARS_NEEDED
         operating == "closed" && closedYear.isNotBlank() && yearOf(closedYear) == null -> "Give the year it closed, like 2011, or leave it empty."
         else -> null
