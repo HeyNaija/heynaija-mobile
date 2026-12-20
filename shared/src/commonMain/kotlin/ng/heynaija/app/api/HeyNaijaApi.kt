@@ -62,6 +62,8 @@ data class NewPost(
     val replyTo: String? = null,
     val quote: String? = null,
     val community: String? = null,
+    /** A new post in this circle (ADR 0053): its ID. Replies and updates stay where their conversation is, and send none. */
+    val circle: String? = null,
     val images: List<Pair<String, String>> = emptyList(),
     val poll: NewPoll? = null,
     /** Null: everyone's, or for an update its story's first post's setting. */
@@ -231,6 +233,7 @@ class HeyNaijaApi(
             post.replyTo?.let { put("replyTo", it) }
             post.quote?.let { put("quote", it) }
             post.community?.let { put("community", it) }
+            post.circle?.let { put("circle", it) }
             if (post.images.isNotEmpty()) {
                 put("images", buildJsonArray {
                     for ((id, alt) in post.images) add(buildJsonObject { put("id", id); put("alt", alt) })
@@ -942,6 +945,45 @@ class HeyNaijaApi(
     suspend fun showSchoolPeople(slug: String, handle: String? = null) {
         send("DELETE", "/me/schools/${seg(slug)}/hidden" + (handle?.let { "/${seg(it)}" } ?: ""))
     }
+
+    // Circles (ADR 0053): a private place for each set and each whole school. Behind the
+    // findYourSet flag like the rest of Find your set: 404 with no code while it is off.
+    // A circle the member is not in answers 403 `not_in_circle`, the same as one that is
+    // not there; one they left, `left_circle`; anyone under 18, `adults_only`.
+
+    /** The member's circles, the ones they left included (to join again). */
+    suspend fun circles(): List<Circle> = get<CircleList>("/circles").circles
+
+    /** One of the member's circles, or why it cannot be shown. */
+    suspend fun circle(id: String): CircleAnswer<Circle> = refusable { get<Circle>("/circles/${seg(id)}") }
+
+    /** A page of a circle's posts, newest first, or why they cannot be shown. */
+    suspend fun circlePosts(id: String, cursor: String? = null): CircleAnswer<FeedPage> =
+        refusable { get<FeedPage>("/circles/${seg(id)}/posts") { page(cursor) } }
+
+    /** A page of a circle's people (not the member), the newest to add the school first; [SchoolPeoplePage.total] on the first page. */
+    suspend fun circlePeople(id: String, cursor: String? = null, limit: Int = PEOPLE_PAGE_SIZE): CircleAnswer<SchoolPeoplePage> =
+        refusable { get<SchoolPeoplePage>("/circles/${seg(id)}/people") { page(cursor, limit) } }
+
+    /** Leave this circle: its posts and people go away until [joinCircle]. 429 when done too often. */
+    suspend fun leaveCircle(id: String) { send("POST", "/circles/${seg(id)}/leave") }
+
+    /** Join again. */
+    suspend fun joinCircle(id: String) { send("POST", "/circles/${seg(id)}/join") }
+
+    /** Show in my Following feed, on or off. */
+    suspend fun setCircleFollowing(id: String, on: Boolean) {
+        send("PUT", "/circles/${seg(id)}/following", buildJsonObject { put("on", on) })
+    }
+
+    /** [call]'s answer, or the circle refusal it was refused with; any other failure is thrown. */
+    private suspend fun <T> refusable(call: suspend () -> T): CircleAnswer<T> =
+        try {
+            CircleAnswer.Shown(call())
+        } catch (e: ApiException) {
+            val refusal = CircleRefusal.of(e.code)?.takeIf { e.status == 403 } ?: throw e
+            CircleAnswer.Refused(refusal)
+        }
 
     // Find your set, step 3 (ADR 0052): members correct the list of schools. Refusals
     // carry a `code` and the API's words: `not_yours`, `locked`, `merged`, `waiting`,
