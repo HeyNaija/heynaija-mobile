@@ -192,7 +192,7 @@ class ChessViewModel(private val app: AppState) : ViewModel() {
         val start = app.api.startLichessLink()
         if (start.returnsTo == "app") open(start.url)
         // A server from before the app could connect: only the website can finish it.
-        else app.say("Connect Lichess on the HeyNaija website for now. This server cannot finish it in the app yet.")
+        else app.say("Connect Lichess on the HeyNaija website. This server cannot finish it in the app.")
     }
 
     fun disconnect() = act("account", "Lichess could not be disconnected.") {
@@ -372,7 +372,7 @@ private fun AccountCard(overview: ChessOverview, state: ChessState, viewModel: C
                     if (overview.linkingAvailable) {
                         PrimaryButton("Connect Lichess", { viewModel.connect(lichess::open) }, busy = busy)
                     } else {
-                        Text("Connecting Lichess is not available here yet.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                        Text("Connecting Lichess is not available right now.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

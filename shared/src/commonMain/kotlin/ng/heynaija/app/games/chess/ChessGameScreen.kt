@@ -180,7 +180,7 @@ class ChessGameViewModel(private val app: AppState, private val id: String) : Vi
     private fun refusal(e: Exception): String = when {
         e is ApiException && e.status == 429 -> "That was a lot of moves at once. Wait a moment."
         // The server cannot use Lichess at all (no token key): nothing a player can do about it.
-        e is ApiException && e.code == "not_available" -> "Games cannot be played from HeyNaija here yet. Play this one on lichess.org."
+        e is ApiException && e.code == "not_available" -> "Games cannot be played from HeyNaija right now. Play this one on lichess.org."
         e is ApiException -> chessNotice(e.code) ?: e.message?.takeIf { e.status in 400..499 } ?: "That did not go through. Try again."
         else -> "That did not go through. Check your connection and try again."
     }

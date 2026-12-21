@@ -35,11 +35,11 @@ interface AgeSignals {
 
 /**
  * Why someone may not sign in or join, from what [store] said: null when they may.
- * HeyNaija is for adults while it is in beta, as the web's /join says.
+ * HeyNaija is for people aged 18 or older, as the web's /join says.
  */
 fun storeAgeRefusal(age: StoreAge, store: String): String? = when (age) {
     StoreAge.Adult, StoreAge.Unchecked -> null
-    StoreAge.Minor -> "HeyNaija is for adults while it is in beta, and $store says you are under 18."
+    StoreAge.Minor -> "HeyNaija is for people aged 18 or older, and $store says you are under 18."
     StoreAge.Unconfirmed ->
         "Where you live, the law asks HeyNaija to confirm with $store that you are 18 or older. " +
             "Share your age range with HeyNaija when $store asks, or confirm your age with $store, then try again."

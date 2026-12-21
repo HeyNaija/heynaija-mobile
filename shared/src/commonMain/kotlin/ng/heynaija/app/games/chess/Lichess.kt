@@ -54,7 +54,7 @@ expect fun rememberLichessLink(): LichessLink
 fun chessNotice(code: String?): String? = when (code) {
     "link_expired" -> "That link to Lichess ran out or was not yours. Start again."
     "already_linked" -> "That Lichess account is already connected to another HeyNaija member."
-    "not_available" -> "Connecting Lichess is not available here yet."
+    "not_available" -> "Connecting Lichess is not available right now."
     "reconnect" -> "Lichess no longer accepts your connection. Disconnect and connect Lichess again."
     "lichess_busy" -> "Lichess is busy. Try again in a minute."
     "lichess_unavailable" -> "Lichess did not answer. Try again in a moment."

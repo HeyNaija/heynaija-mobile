@@ -134,7 +134,7 @@ fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     }
 }
 
-/** A status chip: "Beta", "Coming soon". */
+/** A status chip, such as "Coming soon". */
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
     val colors = HeyNaija.colors
@@ -146,8 +146,11 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * A game's chip in the list. A game in beta has none in the apps: the stores read a "Beta"
+ * label as an app that is not finished (App Review, Guideline 2.2). The web still shows it.
+ */
 fun statusLabel(status: String) = when (status) {
-    "beta" -> "Beta"
     "coming_soon" -> "Coming soon"
     else -> null
 }
