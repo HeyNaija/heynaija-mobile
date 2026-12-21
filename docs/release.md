@@ -42,7 +42,7 @@ Production has to be ready before a reviewer opens the app.
 - **App Information:** category Social Networking. Content rights: the app shows
   what members post. License agreement: the standard one, or the terms at
   `https://heynaija.ng/terms`.
-- **Age rating:** answer the questionnaire honestly; the beta is 18+, and members
+- **Age rating:** answer the questionnaire honestly; accounts are 18+, and members
   post and talk to each other (user-generated content, messaging). Social media
   features: **Yes**. Social media turned off for users under 13: **No** (that
   answer is about checking everyone's age with Apple; the app asks only where a
@@ -70,13 +70,18 @@ For each version:
   on iPads, scaled.
 - **App Review Information:** sign-in required, with the review account's address
   as the user name and its code as the password, and the note from
-  `docs/deployment/store-review.md`. Add: "HeyNaija is invite-only during its
-  beta. Members can report posts and accounts, block and mute, and the rules are
-  at heynaija.ng/rules. Accounts are deleted from Settings → Delete your account."
-  The first sentence must match what production does on the day you submit.
-  Joining needs an invite while the server's `inviteOnly` flag is on (check
-  `https://heynaija.ng/api/v1/signup/age`: `"needsInvite": true`). If it is off,
-  leave that sentence out.
+  `docs/deployment/store-review.md`. Add: "Members can report posts and
+  accounts, block and mute, and the rules are at heynaija.ng/rules. Accounts are
+  deleted from Settings → Delete your account." If joining needs an invite on the
+  day you submit (the server's `inviteOnly` flag; check
+  `https://heynaija.ng/api/v1/signup/age` for `"needsInvite": true`), add "Joining
+  needs an invite code. The review account is already a member."
+- **Never call the app a beta,** a test or unfinished: not in the review note, the
+  description, What's New or the app itself. App Review refused 1.1.2 (7) on
+  20 December 2026 under Guideline 2.2 ("Beta Testing") because the Join steps,
+  the Terms and the review note said HeyNaija was in beta. Betas belong in
+  TestFlight. A feature still being tried is allowed only when nobody has to use
+  it, and the apps show no "Beta" chip on games for that reason.
 - **User-generated content (Guideline 1.2).** Apple asks for a screen recording
   from a physical device in the App Review notes of every submission. It shows,
   in this order:

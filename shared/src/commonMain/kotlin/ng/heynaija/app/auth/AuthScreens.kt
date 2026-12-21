@@ -633,7 +633,7 @@ fun SignUpScreen(initialInvite: String = "") {
                 }, Modifier.fillMaxWidth(), enabled = (needsInvite == false || invite.isNotBlank()) && (asksBirthDate == true || adult), busy = busy || steps == null)
                 AlreadyAMember()
             }
-            JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for adults while it is in beta.", { back(JoinStep.Age) }) {
+            JoinStep.Age -> FormPage("Your date of birth", "HeyNaija is for people aged 18 or older.", { back(JoinStep.Age) }) {
                 BirthDateFields(birth, { birth = it }, confirmed, { confirmed = it })
                 FormError(error)
                 PrimaryButton("Continue", {
@@ -728,7 +728,7 @@ private fun AlreadyAMember() {
     }
 }
 
-/** The web's "I am 18 or older" box on /join, while the beta is 18+ and asks for no date. */
+/** The web's "I am 18 or older" box on /join, while joining is 18+ and asks for no date. */
 @Composable
 private fun AdultBox(adult: Boolean, onChange: (Boolean) -> Unit) {
     val colors = HeyNaija.colors
@@ -742,7 +742,7 @@ private fun AdultBox(adult: Boolean, onChange: (Boolean) -> Unit) {
             Text("I am 18 or older", style = MaterialTheme.typography.bodyLarge, color = colors.ink)
         }
         Text(
-            "During the beta, accounts are 18+. We don’t ask for your date of birth or any ID.",
+            "HeyNaija is for people aged 18 or older. We don’t ask for your date of birth or any ID.",
             style = MaterialTheme.typography.labelSmall,
             color = colors.muted,
         )

@@ -108,7 +108,7 @@ fun SettingsScreen() {
                     add { MenuRow("Notifications", Icons.Bell) { app.navigator.push(Route.NotificationSettings) } }
                     // Only adults are ever shown posts marked sensitive, or may mark one (ADR 0020).
                     if (app.me?.sensitive?.adult == true) add { MenuRow("Sensitive content", Icons.Sensitive) { app.navigator.push(Route.SensitiveSettings) } }
-                    add { MenuRow("Email, handle and sign-in", Icons.Mail, detail = "On the web, for now") { app.openInBrowser("$web/settings") } }
+                    add { MenuRow("Email, handle and sign-in", Icons.Mail, detail = "On the website") { app.openInBrowser("$web/settings") } }
                 })
                 // Only with Games: nobody else has games to show (ADR 0028). Missing from a server that does not know the choice.
                 if (app.me?.has("games") == true && app.me?.gamesOnProfile != null) {
