@@ -202,7 +202,13 @@ What the apps do now, what comes next, and what the backend
   the website, and links to `/schools` pages open their screens. Who is who (ADR
   0051): on a school's page, "How people there knew you" takes the name you went
   by and your class or house (or course); both show as "At school: …" in that
-  school's lists and in Settings.
+  school's lists and in Settings. Circles (ADR 0053): a private place for each
+  school's set and one for all its years. **Your circles** in Settings and Find
+  your set; a circle's screen with its privacy line, **Show in my Following
+  feed**, People, Leave and Join again, its posts and a Post button. A post in a
+  circle carries a lock and the circle's name, has no repost, quote, share or
+  pin, and its replies and updates stay in the circle; notifications name the
+  circle. Links to `/circles` pages open their screens.
 - **Settings:** profile name, bio and photo; deleting the account (with the
   sign-in again the API asks for) or calling it off; links to the rules and
   privacy notice. Changing the email or handle is on the web for now. Under

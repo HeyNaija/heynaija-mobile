@@ -171,14 +171,14 @@ fun SchoolPersonRow(person: SchoolPerson, hiding: Boolean, onOpen: () -> Unit, o
 fun PeopleRows(
     people: List<SchoolPerson>,
     list: PeopleList,
-    endYear: Int,
+    sets: List<Int>,
     hiding: Set<String>,
     onOpen: (String) -> Unit,
     onFollow: (String) -> Unit,
     onHide: (String) -> Unit,
 ) {
     if (people.isEmpty()) {
-        Hint(emptyPeopleText(list, endYear))
+        Hint(emptyPeopleText(list, sets))
         return
     }
     Column {

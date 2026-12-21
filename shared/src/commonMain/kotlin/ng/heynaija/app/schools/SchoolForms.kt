@@ -34,13 +34,16 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -128,14 +131,28 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
     /** Who is who (ADR 0051), on a school's own page only: the name they went by, and their class or course. */
     var knownAs by mutableStateOf("")
     var classOrCourse by mutableStateOf("")
+    /** Your set, if it isn't the year you finished (ADR 0051): empty for the year you finished. */
+    var setYear by mutableStateOf("")
+    /** Your other set (ADR 0051), for someone who repeated a class or spent an extra year: empty for none. */
+    var otherSetYear by mutableStateOf("")
+    /** The other set's field is shown: after "Were you in two sets?", or when the entry has one. */
+    var otherSetOpen by mutableStateOf(false)
+
+    /** What is wrong with the set field before it can go, or null. */
+    fun setProblem(): String? = if (setYear.isNotBlank() && yearOf(setYear) == null) SET_YEAR_NEEDED else null
+
+    /** What is wrong with the other set's field before it can go, or null. */
+    fun otherSetProblem(): String? = if (otherSetYear.isNotBlank() && yearOf(otherSetYear) == null) OTHER_SET_YEAR_NEEDED else null
 
     /**
-     * The entry to send, or null when either year is not one. With [whoIsWho], the two
-     * who is who fields go too, blank to empty them; without, they are left as they are.
+     * The entry to send, or null when either year, or either set, is not one. With
+     * [whoIsWho], the two who is who fields go too, blank to empty them; without, they
+     * are left as they are. Both sets always go: empty clears them.
      */
     fun entry(whoIsWho: Boolean = false): SchoolEntry? {
         val start = yearOf(startYear) ?: return null
         val end = yearOf(endYear) ?: return null
+        if (setProblem() != null || otherSetProblem() != null) return null
         return SchoolEntry(
             start,
             end,
@@ -144,6 +161,9 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
             findable,
             knownAs = if (whoIsWho) knownAs.trim() else null,
             classOrCourse = if (whoIsWho) classOrCourse.trim() else null,
+            setYear = yearOf(setYear),
+            otherSetYear = yearOf(otherSetYear),
+            sendSets = true,
         )
     }
 
@@ -155,6 +175,9 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
         siteId = entry.siteId.orEmpty()
         knownAs = entry.knownAs.orEmpty()
         classOrCourse = entry.classOrCourse.orEmpty()
+        setYear = entry.setYear?.toString().orEmpty()
+        otherSetYear = entry.otherSetYear?.toString().orEmpty()
+        otherSetOpen = entry.otherSetYear != null
     }
 }
 
@@ -495,10 +518,19 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
                 YearField(form.endYear, { form.endYear = it }, "Finished", Modifier.weight(1f), placeholder = "2009")
             }
             Hint(
-                if (secondary) "The year you finished is your set: \"2009 set\". Add a secondary school once you have finished there."
+                if (secondary) "Your set is usually the year you finished: \"2009 set\". Add a secondary school once you have finished there."
                 else "The year you finished, or the year you expect to finish.",
             )
             CheckChoice("I left before finishing", form.leftEarly) { form.leftEarly = it }
+            Field(
+                form.setYear,
+                { form.setYear = yearInput(it) },
+                SET_YEAR_LABEL,
+                placeholder = "2009",
+                keyboardType = KeyboardType.Number,
+                hint = SET_YEAR_HINT,
+            )
+            OtherSetField(form)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChoiceGroup("Who can find you here") {
@@ -509,6 +541,39 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
             Hint("Only members aged 18 and over can add schools or be found. You can change this at any time.")
         }
         if (whoIsWho) WhoIsWhoFields(form, kind)
+    }
+}
+
+/**
+ * A second set (ADR 0051), kept out of the way: "Were you in two sets?" opens the
+ * field, which shows at once when the entry has one. Opened by a tap, the cursor goes
+ * in it, since the words tapped are gone.
+ */
+@Composable
+private fun OtherSetField(form: YearsForm) {
+    val focus = remember { FocusRequester() }
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(opened) {
+        if (opened) {
+            withFrameMillis { }
+            runCatching { focus.requestFocus() }
+        }
+    }
+    if (form.otherSetOpen) {
+        Field(
+            form.otherSetYear,
+            { form.otherSetYear = yearInput(it) },
+            OTHER_SET_YEAR_LABEL,
+            placeholder = "2010",
+            keyboardType = KeyboardType.Number,
+            focusRequester = focus,
+            hint = OTHER_SET_YEAR_HINT,
+        )
+    } else {
+        TextAction(OTHER_SET_OPEN, {
+            form.otherSetOpen = true
+            opened = true
+        })
     }
 }
 

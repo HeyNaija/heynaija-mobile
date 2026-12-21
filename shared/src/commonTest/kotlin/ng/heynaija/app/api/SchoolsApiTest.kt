@@ -5,10 +5,12 @@ import io.ktor.http.content.TextContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 
 class SchoolsApiTest {
     /** A school's page as the API sends it after step 3 (names with ids, short forms as objects), with fields the app does not read. */
@@ -157,6 +159,65 @@ class SchoolsApiTest {
             """{"startYear":2003,"endYear":2009,"leftEarly":false,"siteId":null,"findable":"years","onProfile":false,"knownAs":"","classOrCourse":"SS3B"}""",
             (server.requests[1].body as TextContent).text,
         )
+    }
+
+    @Test
+    fun yourSetsGoOnlyFromTheYearsForm() = runTest {
+        val server = FakeServer { HttpStatusCode.OK to """{ "added": false }""" }
+        // From the form: both sets go, null to clear each.
+        server.api.setSchoolEntry("sda", SchoolEntry(2003, 2007, true, null, FINDABLE_YEARS, setYear = 2009, sendSets = true))
+        assertEquals(
+            """{"startYear":2003,"endYear":2007,"leftEarly":true,"siteId":null,"findable":"years","onProfile":false,"setYear":2009,"otherSetYear":null}""",
+            (server.requests[0].body as TextContent).text,
+        )
+        server.api.setSchoolEntry("sda", SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS, otherSetYear = 2009, sendSets = true))
+        assertEquals(
+            """{"startYear":2003,"endYear":2010,"leftEarly":false,"siteId":null,"findable":"years","onProfile":false,"setYear":null,"otherSetYear":2009}""",
+            (server.requests[1].body as TextContent).text,
+        )
+        // An entry read back (Let my years find me): both left out, so the API keeps them.
+        val read = Json { ignoreUnknownKeys = true }.decodeFromString(
+            SchoolEntry.serializer(),
+            """{ "startYear": 2003, "endYear": 2007, "leftEarly": true, "setYear": 2009, "otherSetYear": 2008 }""",
+        )
+        assertEquals(2009, read.setYear)
+        assertEquals(2008, read.otherSetYear)
+        server.api.setSchoolEntry("sda", read.copy(findable = FINDABLE_YEARS))
+        val sent = (server.requests[2].body as TextContent).text
+        assertFalse("setYear" in sent)
+        assertFalse("otherSetYear" in sent)
+    }
+
+    @Test
+    fun addingASchoolSendsYourSetsFromTheForm() = runTest {
+        val server = FakeServer { HttpStatusCode.Created to """{ "slug": "sda" }""" }
+        val school = NewSchool(
+            kind = "secondary_school", name = "SDA", otherNames = emptyList(), country = "NG", state = "osun", lga = null,
+            town = "Eleyi", landmark = null, operating = "open", closedYear = null,
+            entry = SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS, otherSetYear = 2009, sendSets = true),
+        )
+        server.api.addSchool(school)
+        assertTrue(
+            (server.requests.single().body as TextContent).text
+                .contains(""""entry":{"startYear":2003,"endYear":2010,"leftEarly":false,"findable":"years","onProfile":false,"setYear":null,"otherSetYear":2009}"""),
+        )
+    }
+
+    @Test
+    fun readsAnOtherSetAndAServerWithoutOne() = runTest {
+        val mine = FakeServer {
+            HttpStatusCode.OK to """{ "schools": [ { "slug": "sda", "name": "SDA", "set": 5, "years": "a_few",
+                "entry": { "startYear": 2003, "endYear": 2010, "leftEarly": false, "findable": "years", "onProfile": false, "setYear": null, "otherSetYear": 2009 } } ] }"""
+        }
+        val school = mine.api.mySchools().single()
+        assertEquals(2009, school.entry.otherSetYear)
+        assertNull(school.entry.setYear)
+        assertEquals(People.Count(5), school.set)
+        // A school's page from a server before the second set: none.
+        val older = FakeServer { HttpStatusCode.OK to page }.api.school("sda-eleyi-ife")
+        assertNull(older.mine?.otherSetYear)
+        assertNull(older.mine?.setYear)
+        assertFalse(older.mine!!.sendSets)
     }
 
     @Test

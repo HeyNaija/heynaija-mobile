@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -48,12 +51,17 @@ import kotlinx.coroutines.launch
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.Circle
 import ng.heynaija.app.api.FINDABLE_ONLY_ME
 import ng.heynaija.app.api.FINDABLE_YEARS
 import ng.heynaija.app.api.MySchool
 import ng.heynaija.app.api.People
 import ng.heynaija.app.api.SchoolEntry
 import ng.heynaija.app.api.SchoolPage
+import ng.heynaija.app.circles.CircleMark
+import ng.heynaija.app.circles.circleMembersText
+import ng.heynaija.app.circles.circleShortName
+import ng.heynaija.app.circles.circlesAt
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
@@ -78,6 +86,8 @@ data class SchoolScreenState(
     val counts: MySchool? = null,
     /** Your lists, a few people each, while you let anyone see you here. */
     val lists: List<SchoolListState> = emptyList(),
+    /** The member's circles at this school (ADR 0053 in the web repository), its set's first. */
+    val circles: List<Circle> = emptyList(),
     val loaded: Boolean = false,
     val failed: Boolean = false,
     val closed: String? = null,
@@ -179,21 +189,23 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
             return
         }
         val mine = school.mine
-        val (lists, counts) = coroutineScope {
+        val (lists, counts, circles) = coroutineScope {
+            // Its circles the member is in; the page goes on without them if they don't load.
+            val circles = async { if (mine == null) emptyList() else runCatching { circlesAt(app.api.circles(), school.slug) }.getOrDefault(emptyList()) }
             val counts = async {
                 if (mine?.findable == FINDABLE_ONLY_ME) runCatching { app.api.mySchools().firstOrNull { it.slug == school.slug } }.getOrNull() else null
             }
             val lists = if (mine == null || mine.findable == FINDABLE_ONLY_ME) emptyList()
-            else peopleListsFor(mine.leftEarly, mine.findable)
+            else peopleListsFor(mine.leftEarly, mine.findable, mine.setYear)
                 .map { list -> async { schoolListAnswer(list) { app.api.schoolPeople(school.slug, list, FIRST_FEW) } } }
                 .awaitAll()
-            lists to counts.await()
+            Triple(lists, counts.await(), circles.await())
         }
         if (!filled || refill) {
             if (mine != null) years.fill(mine) else if (year != null && years.endYear.isEmpty()) years.endYear = year.toString()
             filled = true
         }
-        _state.update { it.copy(school = school, lists = lists, counts = counts, loaded = true, failed = false) }
+        _state.update { it.copy(school = school, lists = lists, counts = counts, circles = circles, loaded = true, failed = false) }
     }
 
     /** The page again after a hide or a show, while the screen is still there; what is shown stays if it fails. */
@@ -311,7 +323,7 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
         if (_state.value.saving) return
         val entry = years.entry(whoIsWho = true)
         if (entry == null) {
-            _state.update { it.copy(entryError = YEARS_NEEDED, saved = null) }
+            _state.update { it.copy(entryError = years.setProblem() ?: years.otherSetProblem() ?: YEARS_NEEDED, saved = null) }
             return
         }
         // The place chosen must be one of this school's.
@@ -428,6 +440,8 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
 
         school.mine?.mergedFrom?.let { from -> MovedHere(from.name, state, viewModel) }
 
+        school.mine?.let { mine -> CirclesHere(state.circles, onlyMe = mine.findable == FINDABLE_ONLY_ME) }
+
         school.mine?.let { mine -> PeopleHere(school, mine, state, viewModel) }
 
         Panel {
@@ -452,13 +466,15 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
 @Composable
 private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScreenState, viewModel: SchoolViewModel) {
     val app = LocalApp.current
+    // Your sets: the year you finished, or the one you picked, and your other set if any (ADR 0051).
+    val sets = setsNamed(mine)
     Panel {
         PanelTitle("Who’s here", "You and the people here see each other, or neither does.")
         if (state.found) Note("Your years can find you here now, and you see the people from your years who chose the same.")
         if (mine.findable == FINDABLE_ONLY_ME) {
             val counts = state.counts
             Text(
-                onlyMeText(counts?.set, counts?.years ?: People.None, mine.endYear),
+                onlyMeText(counts?.set, counts?.years ?: People.None, sets),
                 style = MaterialTheme.typography.bodyLarge,
                 color = HeyNaija.colors.ink,
             )
@@ -469,20 +485,20 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
             for (answer in state.lists) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        peopleListTitle(answer.list, mine.endYear),
+                        peopleListTitle(answer.list, sets),
                         Modifier.padding(top = 4.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall,
                         color = HeyNaija.colors.ink,
                     )
-                    Hint(peopleListHint(answer.list))
+                    Hint(peopleListHint(answer.list, sets))
                     when {
                         answer.busy -> Hint(LISTS_BUSY)
-                        answer.refused -> Hint(emptyPeopleText(answer.list, mine.endYear))
+                        answer.refused -> Hint(emptyPeopleText(answer.list, sets))
                         else -> {
                             PeopleRows(
                                 answer.members,
                                 answer.list,
-                                mine.endYear,
+                                sets,
                                 state.hiding,
                                 onOpen = { app.navigator.push(Route.Profile(it)) },
                                 onFollow = viewModel::toggleFollow,
@@ -490,7 +506,7 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
                             )
                             if (answer.cursor != null) {
                                 SecondaryButton(
-                                    seeAllText(answer.list, answer.total, mine.endYear),
+                                    seeAllText(answer.list, answer.total, sets),
                                     { app.navigator.push(Route.SchoolPeople(school.slug, answer.list)) },
                                     Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )
@@ -590,7 +606,7 @@ private fun MembersHere(school: SchoolPage) {
                 for (set in school.sets) Chip("${set.year} set · ${grouped(set.people)} people")
             }
         }
-        Hint("A set is listed once 3 people who finished that year have added the school. Counts leave you out.")
+        Hint("A set is listed once 3 people from it have added the school. Counts leave you out.")
     }
 }
 
@@ -646,5 +662,44 @@ private fun About(term: String, lines: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(term, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
         for (line in lines) Text(line, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+    }
+}
+
+/** The member's circles at this school (ADR 0053 in the web repository), or why they are in none of them. */
+@Composable
+private fun CirclesHere(circles: List<Circle>, onlyMe: Boolean) {
+    val app = LocalApp.current
+    val colors = HeyNaija.colors
+    Panel {
+        PanelTitle("Your circles here")
+        if (circles.isEmpty()) {
+            Hint(
+                if (onlyMe) "You chose Only me here, so you’re in none of its circles. Choose My years to join your set’s circle."
+                else "You’re in none of its circles.",
+            )
+        }
+        for (circle in circles) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(Radii.control)
+                    .clickable { app.navigator.push(Route.Circle(circle.id)) }
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleMark(36.dp, small = true)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(circleShortName(circle), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                    Text(
+                        if (circle.joined) circleMembersText(circle.members) else "You left it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+            }
+        }
+        Hint("Only the people in a circle see what is posted there.")
     }
 }

@@ -42,9 +42,17 @@ data class FindableChoice(val value: String, val label: String, val hint: String
 
 /** Only me first: every school a member adds is private to them until they choose otherwise. */
 val FINDABLE_CHOICES = listOf(
-    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here."),
-    FindableChoice(FINDABLE_YEARS, "My years", "Members who were here in any of your years, once they add the school too."),
-    FindableChoice(FINDABLE_SCHOOL, "Anyone from this school", "Any member who adds this school, whatever their years."),
+    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here, and you’re in none of its circles."),
+    FindableChoice(
+        FINDABLE_YEARS,
+        "My years",
+        "Members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.",
+    ),
+    FindableChoice(
+        FINDABLE_SCHOOL,
+        "Anyone from this school",
+        "Any member who adds this school, whatever their years. You also join its circle for all years.",
+    ),
 )
 
 fun findableLabel(value: String): String = FINDABLE_CHOICES.firstOrNull { it.value == value }?.label ?: "Only me"
@@ -145,40 +153,45 @@ fun resultPeople(school: SchoolResult, year: Int?): String {
     }
 }
 
-/** The lists a member gets at a school: no set if they left early, the rest of the school only if they let all of it find them. */
-fun peopleListsFor(leftEarly: Boolean, findable: String): List<PeopleList> = PeopleList.entries.filter {
+/**
+ * The lists a member gets at a school: no set if they are in none (they left early and
+ * picked no set), the rest of the school only if they let all of it find them.
+ */
+fun peopleListsFor(leftEarly: Boolean, findable: String, setYear: Int? = null): List<PeopleList> = PeopleList.entries.filter {
     when (it) {
-        PeopleList.Set -> !leftEarly
+        PeopleList.Set -> setYear != null || !leftEarly
         PeopleList.School -> findable == FINDABLE_SCHOOL
         PeopleList.Years -> true
     }
 }
 
-/** A list's heading. */
-fun peopleListTitle(list: PeopleList, endYear: Int): String = when (list) {
-    PeopleList.Set -> "Your $endYear set"
+/** A list's heading. [sets]: the member's sets ([setsNamed]), which the set list is named by. */
+fun peopleListTitle(list: PeopleList, sets: List<Int>): String = when (list) {
+    PeopleList.Set -> yourSetsText(sets, capital = true)
     PeopleList.Years -> "Around your years"
     PeopleList.School -> "Others from this school"
 }
 
-/** What a list says about itself under its heading. */
-fun peopleListHint(list: PeopleList): String = when (list) {
-    PeopleList.Set -> "People who finished the same year as you."
+/** What a list says about itself under its heading; the set list says "either" for a member in two sets. */
+fun peopleListHint(list: PeopleList, sets: List<Int> = emptyList()): String = when (list) {
+    PeopleList.Set ->
+        if (sets.size > 1) "People in either of your sets: they finished one of those years, or were in that class."
+        else "People in the same set as you: they finished that year, or were in that class."
     PeopleList.Years -> "Your seniors and juniors: people who were here in some of your years."
     PeopleList.School -> "People from other years who also let anyone from this school find them."
 }
 
 /** What an empty list says. */
-fun emptyPeopleText(list: PeopleList, endYear: Int): String = when (list) {
-    PeopleList.Set -> "Nobody from your $endYear set can be shown yet. People show here once they add this school and let their years find them."
+fun emptyPeopleText(list: PeopleList, sets: List<Int>): String = when (list) {
+    PeopleList.Set -> "Nobody from ${yourSetsText(sets)} can be shown yet. People show here once they add this school and let their years find them."
     PeopleList.Years -> "Nobody around your years can be shown yet. People show here once they add this school and let their years find them."
     PeopleList.School -> "Nobody from other years can be shown yet."
 }
 
 /** The button under a list's first few: "See all 12 from your 2009 set". */
-fun seeAllText(list: PeopleList, total: Int?, endYear: Int): String {
+fun seeAllText(list: PeopleList, total: Int?, sets: List<Int>): String {
     val who = when (list) {
-        PeopleList.Set -> "from your $endYear set"
+        PeopleList.Set -> "from ${yourSetsText(sets)}"
         PeopleList.Years -> "around your years"
         PeopleList.School -> "from other years"
     }
@@ -189,9 +202,9 @@ fun seeAllText(list: PeopleList, total: Int?, endYear: Int): String {
 fun totalText(total: Int): String = if (total == 1) "1 person" else "${grouped(total)} people"
 
 /** While a member chose Only me at a school: how many from their set and their years added it, and why they see no names. */
-fun onlyMeText(set: People?, years: People, endYear: Int): String {
+fun onlyMeText(set: People?, years: People, sets: List<Int>): String {
     val parts = listOfNotNull(
-        set?.takeIf { !it.none }?.let { "${peopleText(it)} from your $endYear set" },
+        set?.takeIf { !it.none }?.let { "${peopleText(it)} from ${yourSetsText(sets)}" },
         years.takeIf { !it.none }?.let { "${peopleText(it)} from around your years" },
     )
     val counts = if (parts.isEmpty()) "Nobody from your years has added this school yet." else parts.joinToString(" and ") + " added this school."
@@ -269,6 +282,40 @@ fun yearInput(text: String): String = text.filter { it in '0'..'9' }.take(4)
 
 /** The words when a member has not given both years. */
 const val YEARS_NEEDED = "Give the year you started and the year you finished, like 2003 and 2009."
+
+/** The years form's set field (ADR 0051, picking your set), in the website's words. */
+const val SET_YEAR_LABEL = "Your set, if it isn’t the year you finished"
+const val SET_YEAR_HINT = "If you left early or repeated a class, give the year your class finished. Leave it empty otherwise."
+const val SET_YEAR_NEEDED = "Give your set as a year, like 2009, or leave it empty."
+
+/** The years form's second set (ADR 0051), for someone who repeated a class or spent an extra year: hidden behind [OTHER_SET_OPEN]. */
+const val OTHER_SET_OPEN = "Were you in two sets?"
+const val OTHER_SET_YEAR_LABEL = "Your other set"
+const val OTHER_SET_YEAR_HINT =
+    "If you repeated a class or spent an extra year, you can be in two sets here. Give the year the other set finished. Your two sets can be at most 2 years apart."
+const val OTHER_SET_YEAR_NEEDED = "Give your other set as a year, like 2010, or leave it empty."
+
+/** The set a member is in at a school, by the year it finished, or null when they are in none (the API's rule). */
+fun setYearOf(entry: SchoolEntry): Int? = entry.setYear ?: if (entry.leftEarly) null else entry.endYear
+
+/** Every set a member is in at a school, oldest first: their set ([setYearOf]) and their other set, if any. Empty when they are in none. */
+fun setsOf(entry: SchoolEntry): List<Int> = listOfNotNull(setYearOf(entry), entry.otherSetYear).distinct().sorted()
+
+/**
+ * The sets a screen names for a member ("your 2009 set"): [setsOf], or the year they
+ * finished when they are in none, where no set list or count is shown anyway.
+ */
+fun setsNamed(entry: SchoolEntry): List<Int> = setsOf(entry).ifEmpty { listOf(entry.endYear) }
+
+/** "your 2009 set", or "your 2009 and 2010 sets" for a member in two; [capital] starts it with "Your". */
+fun yourSetsText(sets: List<Int>, capital: Boolean = false): String {
+    val your = if (capital) "Your" else "your"
+    return when (sets.size) {
+        0 -> "$your set"
+        1 -> "$your ${sets[0]} set"
+        else -> "$your ${sets.dropLast(1).joinToString(", ")} and ${sets.last()} sets"
+    }
+}
 
 /**
  * Whether the API said Find your set is not open to this member: 404 without a code

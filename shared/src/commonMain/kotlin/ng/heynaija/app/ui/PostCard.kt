@@ -47,6 +47,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,7 @@ import ng.heynaija.app.api.PostVideo
 import ng.heynaija.app.api.QuotedPost
 import ng.heynaija.app.api.mediaFile
 import ng.heynaija.app.api.mediaUrl
+import ng.heynaija.app.circles.LocalOnCircle
 import ng.heynaija.app.launchCatching
 import ng.heynaija.app.media.MediaOrigin
 import ng.heynaija.app.media.VideoLend
@@ -201,17 +205,27 @@ private fun ContextLine(post: Post, pinned: Boolean) {
         post.reason == "recent" -> Triple(null, "New on HeyNaija", null)
         post.reason == "following" -> Triple(null, "You follow @${post.authorHandle}", null)
         post.reason == "community" && post.community != null -> Triple(null, "From ${post.community.name}, which you joined", null)
+        // A post from one of the reader's circles (ADR 0053 in the web repository), in Following.
+        post.reason == "circle" && post.circle != null -> Triple(Icons.Lock, "From your circle ${post.circle.name}", null)
         else -> return
     }
+    val circle = post.circle?.takeIf { post.reason == "circle" && !pinned && reposter == null }
     Row(
-        Modifier.padding(bottom = 10.dp).let { m -> if (handle != null) m.clickable { app.navigator.push(Route.Profile(handle)) } else m },
+        Modifier.padding(bottom = 10.dp).let { m ->
+            when {
+                handle != null -> m.clickable { app.navigator.push(Route.Profile(handle)) }
+                circle != null -> m.clickable(onClickLabel = "Open the circle") { app.navigator.push(Route.Circle(circle.id)) }
+                else -> m
+            }
+        },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(14.dp), tint = colors.muted)
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // A circle's name is long ("<school> · 2009 set"), and its end says which: two lines, so the set shows.
+        Text(text, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = if (circle != null) 2 else 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -290,6 +304,34 @@ private fun Header(post: Post, now: Instant, focused: Boolean, compact: Boolean,
         Row(Modifier.padding(top = 8.dp)) {
             Chip(post.community.name) { app.navigator.push(Route.Community(post.community.slug)) }
         }
+    }
+    // A post in a circle shows a lock and the circle's name (ADR 0053 in the web repository): not
+    // where the line above already names it, nor on replies in a thread (every one there is in the
+    // same circle), nor on the circle's own screen.
+    val circle = post.circle
+    if (circle != null && !compact && post.reason != "circle" && LocalOnCircle.current != circle.id) {
+        CircleChip(circle.name) { app.navigator.push(Route.Circle(circle.id)) }
+    }
+}
+
+/** The lock and a circle's name, on one line cut with an ellipsis; a screen reader hears "Only for" and the whole name. */
+@Composable
+private fun CircleChip(name: String, onClick: () -> Unit) {
+    val colors = HeyNaija.colors
+    Row(
+        Modifier
+            // The header runs into the menu's room; the chip ends where the post's words do.
+            .padding(top = 8.dp, end = 8.dp)
+            .clip(Radii.chip)
+            .background(colors.accentSoft)
+            .clickable(onClickLabel = "Open the circle", role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "Only for $name" }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Lock, null, Modifier.size(12.dp), tint = colors.accentStrong)
+        Spacer(Modifier.width(4.dp))
+        Text(name, style = MaterialTheme.typography.labelMedium, color = colors.accentStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -715,7 +757,8 @@ private fun Actions(post: Post, compact: Boolean, gist: GistReplyContext?, toggl
                 Action(Icons.Bubble, post.replyCount, if (post.replyCount == 1) "1 reply" else "${post.replyCount} replies", enabled = post.viewerCanReply || app.me == null) {
                     app.reply(post, gist?.id)
                 }
-                if (gist == null) RepostAction(post)
+                // A circle's post can't be reposted or quoted: it stays in its circle.
+                if (gist == null && post.circle == null) RepostAction(post)
                 Action(
                     if (post.viewerLiked) Icons.HeartFilled else Icons.Heart,
                     post.likeCount,
@@ -737,7 +780,8 @@ private fun Actions(post: Post, compact: Boolean, gist: GistReplyContext?, toggl
                         tint = if (post.viewerBookmarked) colors.accentStrong else colors.muted,
                     ) { app.toggleBookmark(post) }
                 }
-                Action(Icons.Share, 0, "Share") { share(app.postLink(post)) }
+                // Sharing sends the post's words to other apps, so a circle's post has no Share.
+                if (post.circle == null) Action(Icons.Share, 0, "Share") { share(app.postLink(post)) }
             }
         },
     )
@@ -855,7 +899,8 @@ private fun PostMenu(post: Post, gist: GistReplyContext?) {
                         leadingIcon = { Icon(Icons.Plus, null, Modifier.size(18.dp)) },
                         onClick = { open = false; app.addUpdate(post) },
                     )
-                    DropdownMenuItem(
+                    // A circle's post can't be pinned to a profile, where others would see it.
+                    if (post.circle == null) DropdownMenuItem(
                         text = { Text(if (post.pinnedOnProfile) "Unpin from your profile" else "Pin to your profile") },
                         leadingIcon = { Icon(Icons.Pin, null, Modifier.size(18.dp)) },
                         onClick = {

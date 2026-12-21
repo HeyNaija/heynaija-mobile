@@ -123,6 +123,9 @@ import ng.heynaija.app.profile.ProfileScreen
 import ng.heynaija.app.report.ReportConcernScreen
 import ng.heynaija.app.report.ReportSchoolScreen
 import ng.heynaija.app.report.ReportScreen
+import ng.heynaija.app.circles.CirclePeopleScreen
+import ng.heynaija.app.circles.CircleScreen
+import ng.heynaija.app.circles.CirclesScreen
 import ng.heynaija.app.schools.AddSchoolScreen
 import ng.heynaija.app.schools.FindYourSetScreen
 import ng.heynaija.app.schools.SameSchoolScreen
@@ -424,6 +427,9 @@ private fun Screen(entry: Entry) {
         is Route.SchoolHistory -> SchoolHistoryScreen(route)
         is Route.SuggestSchoolChange -> SuggestChangeScreen(route)
         is Route.SameSchool -> SameSchoolScreen(route)
+        Route.Circles -> CirclesScreen()
+        is Route.Circle -> CircleScreen(route.id)
+        is Route.CirclePeople -> CirclePeopleScreen(route.id)
         is Route.Compose -> ComposeScreen(route)
         is Route.Report -> ReportScreen(route.target, route.what)
         Route.ReportConcern -> ReportConcernScreen()

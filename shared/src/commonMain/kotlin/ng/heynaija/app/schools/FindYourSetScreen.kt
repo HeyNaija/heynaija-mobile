@@ -7,16 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -59,12 +62,15 @@ import kotlinx.coroutines.launch
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.CIRCLE_SET
+import ng.heynaija.app.api.Circle
 import ng.heynaija.app.api.FINDABLE_ONLY_ME
 import ng.heynaija.app.api.MySchool
 import ng.heynaija.app.api.SchoolChange
 import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.api.SchoolSearch
+import ng.heynaija.app.circles.circlesAt
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.SchoolPrefill
 import ng.heynaija.app.posts.ListGutter
@@ -90,6 +96,8 @@ data class FindYourSetState(
     /** Every country but Nigeria, by name. */
     val countries: List<Pair<String, String>> = emptyList(),
     val mine: List<MySchool> = emptyList(),
+    /** The member's circles (ADR 0053 in the web repository); empty when they could not be read. */
+    val circles: List<Circle> = emptyList(),
     val loaded: Boolean = false,
     val failed: Boolean = false,
     /** Find your set is not open to this member: what to tell them. */
@@ -140,7 +148,8 @@ class FindYourSetViewModel(private val app: AppState) : ViewModel() {
                     val places = async { app.api.schoolPlaces() }
                     val mine = async { app.api.mySchools() }
                     val questions = async { questions() }
-                    Triple(places.await(), mine.await(), questions.await())
+                    val circles = async { circles() }
+                    Triple(places.await(), mine.await(), questions.await()).also { _state.update { it.copy(circles = circles.await()) } }
                 }
                 place.keepKnown(places)
                 _state.update {
@@ -165,11 +174,21 @@ class FindYourSetViewModel(private val app: AppState) : ViewModel() {
     suspend fun refresh() {
         val (mine, questions) = coroutineScope {
             val questions = async { questions() }
-            app.api.mySchools() to questions.await()
+            val circles = async { circles() }
+            (app.api.mySchools() to questions.await()).also { _state.update { it.copy(circles = circles.await()) } }
         }
         val searched = _state.value.searched
         val results = if (searched != null && _state.value.results != null) app.api.searchSchools(searched) else _state.value.results
         _state.update { it.copy(mine = mine, results = results, questions = questions ?: it.questions) }
+    }
+
+    /** The member's circles; none when they could not be read, so the page goes on without their links. */
+    private suspend fun circles(): List<Circle> = try {
+        app.api.circles()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
     }
 
     /** The questions, or null when they could not be read: the rest of the page does not wait on them. */
@@ -290,7 +309,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
         )
         state.note?.let { Note(it) }
         if (state.questions.isNotEmpty()) Questions(state, viewModel)
-        if (state.mine.isNotEmpty()) YourSchools(state.mine)
+        if (state.mine.isNotEmpty()) YourSchools(state.mine, state.circles)
 
         Panel {
             PanelTitle(
@@ -382,11 +401,26 @@ private fun Questions(state: FindYourSetState, viewModel: FindYourSetViewModel) 
 
 /** One row per school the member added: their years, how many from their set and their years are here, and who they are. */
 @Composable
-private fun YourSchools(schools: List<MySchool>) {
+private fun YourSchools(schools: List<MySchool>, circles: List<Circle>) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     Panel {
-        PanelTitle("Your schools")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { PanelTitle("Your schools") }
+            if (circles.isNotEmpty()) {
+                Text(
+                    "Your circles",
+                    Modifier
+                        .clip(Radii.control)
+                        .clickable(role = Role.Button) { app.navigator.push(Route.Circles) }
+                        .heightIn(min = 44.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accentStrong,
+                )
+            }
+        }
         Rows(schools) { school ->
             val action = if (school.entry.findable == FINDABLE_ONLY_ME) "See how to find them" else "See who’s here"
             // The whole row opens the school, a big target for a thumb; it ends with what the web's link says.
@@ -410,7 +444,7 @@ private fun YourSchools(schools: List<MySchool>) {
                     color = colors.muted,
                 )
                 Spacer(Modifier.height(6.dp))
-                school.set?.let { Count("Your ${school.entry.endYear} set:", peopleText(it)) }
+                school.set?.let { Count("${yourSetsText(setsNamed(school.entry), capital = true)}:", peopleText(it)) }
                 Count("Around your years:", peopleText(school.years))
                 Text(
                     action,
@@ -418,6 +452,27 @@ private fun YourSchools(schools: List<MySchool>) {
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accentStrong,
                 )
+            }
+            // Its circles the member is in (ADR 0053), their set's first.
+            val here = circlesAt(circles, school.slug).filter { it.joined }
+            if (here.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    for (circle in here) {
+                        val label = if (circle.kind == CIRCLE_SET) "Your ${circle.year} set’s circle" else "All-years circle"
+                        Row(
+                            Modifier
+                                .clip(Radii.control)
+                                .clickable(role = Role.Button) { app.navigator.push(Route.Circle(circle.id)) }
+                                .semantics(mergeDescendants = true) { contentDescription = "$label at ${school.name}" }
+                                .heightIn(min = 44.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Lock, null, Modifier.size(14.dp), tint = colors.accentStrong)
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
+                        }
+                    }
+                }
             }
         }
         Hint("Counts leave you out, and say “a few” for one or two people. Only members who added a school themselves are counted.")

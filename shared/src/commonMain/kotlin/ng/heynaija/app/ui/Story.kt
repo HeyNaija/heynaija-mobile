@@ -48,8 +48,9 @@ fun updatesLabel(n: Int) = if (n == 1) "1 update" else "$n updates"
 /** Adding the next update to the story [this] post starts or belongs to. */
 fun Post.storyDraft(): StoryDraft {
     val story = story
-    return if (story != null && story.number > 0) StoryDraft(story.id, story.updates + 1, story.start)
-    else StoryDraft(id, (story?.updates ?: 0) + 1, asQuote())
+    // Every post of a story is in the same circle as its first, if any.
+    return if (story != null && story.number > 0) StoryDraft(story.id, story.updates + 1, story.start, circle)
+    else StoryDraft(id, (story?.updates ?: 0) + 1, asQuote(), circle)
 }
 
 /** Where a post card's avatar sits across: its 14dp inset plus half a 40dp avatar. */

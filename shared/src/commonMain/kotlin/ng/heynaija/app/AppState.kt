@@ -463,6 +463,8 @@ class AppState(val platform: Platform) {
                 null
             }
             if (post == null || post.unavailable) say("That post cannot be quoted. It may have been removed.")
+            // A circle's post stays in its circle (ADR 0053 in the web repository).
+            else if (post.circle != null) say("A post in a circle can’t be quoted, and can’t quote another post.")
             else navigator.openFromLink(Route.Compose(quote = post))
         }
     }

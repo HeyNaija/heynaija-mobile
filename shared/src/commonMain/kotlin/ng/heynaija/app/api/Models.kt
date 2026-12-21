@@ -120,6 +120,11 @@ data class Post(
     val linkPreview: LinkPreview? = null,
     val poll: Poll? = null,
     val community: CommunityRef? = null,
+    /**
+     * The circle it was written in (ADR 0053 in the web repository), shown with a lock:
+     * only the people in that circle see it. Null for every other post.
+     */
+    val circle: PostCircle? = null,
     /** A quote post's quoted post. */
     val quote: QuotedPost? = null,
     /** What a reply answers, in lists. */
@@ -127,8 +132,8 @@ data class Post(
     /** Thread pages: whether anything answers this one. */
     val hasReplies: Boolean = false,
     /**
-     * Why the post is in a feed: 'own', 'following', 'community', 'repost',
-     * 'network', 'active' or 'recent'. Null in Latest.
+     * Why the post is in a feed: 'own', 'following', 'community', 'circle' (one of the
+     * reader's circles, in Following), 'repost', 'network', 'active' or 'recent'. Null in Latest.
      */
     val reason: String? = null,
     val repostedBy: Reposter? = null,
@@ -152,7 +157,13 @@ data class Post(
 }
 
 /** What the composer needs to add an update: the story's first post, the update's number, and the first post to show under the box. */
-data class StoryDraft(val id: String, val next: Int, val start: QuotedPost?)
+data class StoryDraft(
+    val id: String,
+    val next: Int,
+    val start: QuotedPost?,
+    /** The circle the story is in (ADR 0053 in the web repository): its updates stay there too. */
+    val circle: PostCircle? = null,
+)
 
 /** A story as each of its posts carries it: one author's updates to a post, in order. */
 @Serializable
@@ -545,7 +556,13 @@ data class NotificationGame(val id: String)
 data class NotificationGist(val id: String, val title: String = "", val status: String = "", val scheduledFor: String? = null)
 
 @Serializable
-data class NotificationPost(val id: String, val excerpt: String = "", val gistId: String? = null)
+data class NotificationPost(
+    val id: String,
+    val excerpt: String = "",
+    val gistId: String? = null,
+    /** The circle it was written in (ADR 0053 in the web repository); the notification says so. */
+    val circle: PostCircle? = null,
+)
 
 /** Someone the welcome steps suggest following, and why. */
 @Serializable
