@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import ng.heynaija.app.nav.Layer
 import ng.heynaija.app.nav.Navigator
+import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.ui.LayerSheet
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -241,7 +242,7 @@ private fun Shell(app: AppState) {
     LaunchedEffect(Unit) { app.messages.collect { snackbar.showSnackbar(it) } }
     // A layer goes back by itself, following the gesture (Layers).
     BackHandler(enabled = navigator.canPop && navigator.layers.isEmpty()) { navigator.pop() }
-    app.replying?.let { ReplySheet(app, it) }
+    app.replying?.let { Floating { ReplySheet(app, it) } }
     // A tapped notification, whether it started the app or found it open.
     val opened by PushEvents.opened.collectAsStateWithLifecycle()
     LaunchedEffect(opened, account) {

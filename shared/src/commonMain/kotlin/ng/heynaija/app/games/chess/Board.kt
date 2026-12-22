@@ -253,7 +253,7 @@ fun ChessBoard(
                             Modifier
                                 .size(56.dp)
                                 .clip(Radii.control)
-                                .background(colors.panel)
+                                .background(colors.floating.panel)
                                 .clickable {
                                     promoting = null
                                     selected = null

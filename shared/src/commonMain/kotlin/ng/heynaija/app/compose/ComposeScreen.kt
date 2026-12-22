@@ -120,6 +120,7 @@ import ng.heynaija.app.platform.rememberImagePicker
 import ng.heynaija.app.platform.rememberReducedMotion
 import ng.heynaija.app.platform.rememberVideoPicker
 import ng.heynaija.app.reasonOf
+import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Avatar
@@ -893,12 +894,14 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
         }
     }
     if (pickingGif) {
-        GifPickerSheet(
-            giphyEnabled = giphyEnabled,
-            klipyEnabled = klipyEnabled,
-            onPick = viewModel::setGif,
-            onDismiss = { pickingGif = false },
-        )
+        Floating {
+            GifPickerSheet(
+                giphyEnabled = giphyEnabled,
+                klipyEnabled = klipyEnabled,
+                onPick = viewModel::setGif,
+                onDismiss = { pickingGif = false },
+            )
+        }
     }
 }
 

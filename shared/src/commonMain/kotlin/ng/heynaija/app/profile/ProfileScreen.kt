@@ -464,7 +464,7 @@ private fun ProfileMenu(profile: Profile, viewModel: ProfileViewModel) {
                 text = { Text(if (profile.viewerBlocks) "Unblock @${profile.handle}" else "Block @${profile.handle}", color = colors.danger) },
                 onClick = { open = false; if (profile.viewerBlocks) viewModel.setBlock(false) else confirmBlock = true },
             )
-            HorizontalDivider(color = colors.line)
+            HorizontalDivider(color = colors.floating.line)
             DropdownMenuItem(
                 text = { Text("Report @${profile.handle}") },
                 onClick = { open = false; app.navigator.push(Route.Report("handle" to profile.handle, "@${profile.handle}")) },

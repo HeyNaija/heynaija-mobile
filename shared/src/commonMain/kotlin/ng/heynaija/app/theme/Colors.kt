@@ -40,7 +40,13 @@ data class HeyNaijaColors(
     val tones: List<Color>,
     /** Behind a product's photo on its link card, shown whole on white as shops show it (`.link-card.is-product`), in both themes. */
     val productGround: Color = Color.White,
-)
+) {
+    /**
+     * The colours for menus, sheets and dialogs. In dark they step up once more, since a shadow does not show on
+     * black and a menu would melt into the card behind it; light needs no change. [Floating] gives them to a whole sheet.
+     */
+    val floating: HeyNaijaColors get() = if (dark) FloatingDarkColors else this
+}
 
 val LightColors = HeyNaijaColors(
     dark = false,
@@ -67,19 +73,20 @@ val LightColors = HeyNaijaColors(
     ).map { Color(it) },
 )
 
+/** A black page, and each layer lighter than the one under it: page, card, inset. The greys carry only a trace of green, as in light. */
 val DarkColors = HeyNaijaColors(
     dark = true,
-    bg = Color(0xFF0B1210),
-    surface = Color(0xFF111A17),
-    panel = Color(0xFF18231F),
-    ink = Color(0xFFE6EFE9),
-    muted = Color(0xFF9DAFA5),
-    faint = Color(0xFF6C7F75),
-    line = Color(0xFF212D28),
-    lineStrong = Color(0xFF2F4038),
+    bg = Color(0xFF000000),
+    surface = Color(0xFF171B19),
+    panel = Color(0xFF212624),
+    ink = Color(0xFFF1F4F2),
+    muted = Color(0xFFA3ADA8),
+    faint = Color(0xFF75807A),
+    line = Color(0xFF262C29),
+    lineStrong = Color(0xFF3B443F),
     accent = Color(0xFF3FAE79),
     accentStrong = Color(0xFF7DD9AA),
-    accentSoft = Color(0xFF15281F),
+    accentSoft = Color(0xFF16291F),
     accentInk = Color(0xFF06150D),
     brandDeep = Color(0xFFD6ECDF),
     danger = Color(0xFFFF8F85),
@@ -90,4 +97,14 @@ val DarkColors = HeyNaijaColors(
     tones = listOf(
         0xFF1D3327, 0xFF263326, 0xFF383021, 0xFF3A2A22, 0xFF22303A, 0xFF2E2A3B, 0xFF3A242B, 0xFF1D3330,
     ).map { Color(it) },
+)
+
+/** Dark's colours for what floats over the screen ([HeyNaijaColors.floating]), as the web gives its menus and dialogs. */
+private val FloatingDarkColors = DarkColors.copy(
+    bg = Color(0xFF171B19),
+    surface = Color(0xFF212624),
+    panel = Color(0xFF2C322F),
+    line = Color(0xFF343B37),
+    lineStrong = Color(0xFF48524D),
+    accentSoft = Color(0xFF1D3428),
 )

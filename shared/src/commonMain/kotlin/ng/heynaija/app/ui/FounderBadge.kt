@@ -60,11 +60,11 @@ fun FounderBadge(modifier: Modifier = Modifier, size: Dp = 16.dp, plain: Boolean
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below, 6.dp),
         tooltip = {
             PlainTooltip(
-                Modifier.border(1.dp, colors.line, Radii.control),
+                Modifier.border(1.dp, colors.floating.line, Radii.control),
                 maxWidth = 260.dp,
                 shape = Radii.control,
                 contentColor = colors.ink,
-                containerColor = colors.surface,
+                containerColor = colors.floating.surface,
                 shadowElevation = 6.dp,
             ) {
                 Text(

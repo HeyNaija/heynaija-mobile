@@ -58,6 +58,15 @@ fun HeyNaijaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable ()
     }
 }
 
+/** Gives a sheet or a dialog, and everything in it, the colours of what floats over the screen ([HeyNaijaColors.floating]). */
+@Composable
+fun Floating(content: @Composable () -> Unit) {
+    val colors = HeyNaija.colors.floating
+    CompositionLocalProvider(LocalHeyNaijaColors provides colors) {
+        MaterialTheme(colorScheme = colors.toMaterial(), content = content)
+    }
+}
+
 // Material components (buttons, progress, pull to refresh) read these, so they
 // match the rest without per-call colours.
 private fun HeyNaijaColors.toMaterial() = if (dark) {
@@ -66,8 +75,10 @@ private fun HeyNaijaColors.toMaterial() = if (dark) {
         secondary = accentStrong, onSecondary = accentInk,
         background = bg, onBackground = ink,
         surface = surface, onSurface = ink, surfaceVariant = panel, onSurfaceVariant = muted,
-        surfaceContainerLowest = surface, surfaceContainerLow = surface, surfaceContainer = surface,
-        surfaceContainerHigh = panel, surfaceContainerHighest = panel,
+        surfaceContainerLowest = surface, surfaceContainerLow = surface,
+        // Menus take the first of these and dialogs the second, unless told otherwise.
+        surfaceContainer = floating.surface, surfaceContainerHigh = floating.surface,
+        surfaceContainerHighest = panel,
         outline = lineStrong, outlineVariant = line,
         error = danger, errorContainer = dangerSoft,
     )
