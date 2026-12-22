@@ -101,10 +101,10 @@ fun OfficialBadge(handle: String, modifier: Modifier = Modifier, size: Dp = 16.d
                 Surface(
                     Modifier.widthIn(min = 200.dp, max = 260.dp),
                     shape = Radii.control,
-                    color = colors.surface,
+                    color = colors.floating.surface,
                     contentColor = colors.ink,
                     shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, colors.line),
+                    border = BorderStroke(1.dp, colors.floating.line),
                 ) {
                     val text = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium, lineHeight = 18.sp)
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

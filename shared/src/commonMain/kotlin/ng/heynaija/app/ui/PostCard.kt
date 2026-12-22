@@ -992,7 +992,7 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
         text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = if (danger) colors.danger else colors.accentStrong) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss, color = colors.ink) } },
-        containerColor = colors.surface,
+        containerColor = colors.floating.surface,
         shape = Radii.card,
     )
 }

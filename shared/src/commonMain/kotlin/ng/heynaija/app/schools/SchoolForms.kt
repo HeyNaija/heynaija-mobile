@@ -72,6 +72,7 @@ import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.CountryNames
+import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Card
@@ -388,9 +389,11 @@ fun PickerField(
     }
     if (open) {
         val all = if (none != null) listOf("" to none) + options else options
-        ChoiceDialog(label, all, value, searchable = options.size > 12, onDismiss = { open = false }) {
-            open = false
-            onPick(it)
+        Floating {
+            ChoiceDialog(label, all, value, searchable = options.size > 12, onDismiss = { open = false }) {
+                open = false
+                onPick(it)
+            }
         }
     }
 }

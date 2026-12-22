@@ -93,6 +93,7 @@ import ng.heynaija.app.platform.KeepScreenOn
 import ng.heynaija.app.platform.rememberMicrophonePermission
 import ng.heynaija.app.platform.rememberShare
 import ng.heynaija.app.posts.ListGutter
+import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Avatar
@@ -205,7 +206,7 @@ private fun Room(view: GistView, state: GistState, room: GistRoom, modifier: Mod
 
     if (listenersOpen) {
         if (moderator && state.polling) {
-            ListenersSheet(view, state, room, onDismiss = { listenersOpen = false; room.closeListeners() })
+            Floating { ListenersSheet(view, state, room, onDismiss = { listenersOpen = false; room.closeListeners() }) }
         } else {
             // Everyone else gets the count: only the host and co-hosts see who is listening.
             AlertDialog(
@@ -218,7 +219,7 @@ private fun Room(view: GistView, state: GistState, room: GistRoom, modifier: Mod
                     )
                 },
                 confirmButton = { TextButton(onClick = { listenersOpen = false }) { Text("Close", color = HeyNaija.colors.ink) } },
-                containerColor = HeyNaija.colors.surface,
+                containerColor = HeyNaija.colors.floating.surface,
                 shape = Radii.card,
             )
         }

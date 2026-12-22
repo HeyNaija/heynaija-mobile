@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.LiveGist
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Icons
@@ -91,15 +92,17 @@ fun GistsButton(live: List<LiveGist>, mayHost: Boolean) {
         }
     }
     if (open) {
-        GistsSheet(
-            current = current,
-            others = others,
-            mayHost = mayHost,
-            onStart = { starting = true },
-            onDismiss = { open = false },
-        )
+        Floating {
+            GistsSheet(
+                current = current,
+                others = others,
+                mayHost = mayHost,
+                onStart = { starting = true },
+                onDismiss = { open = false },
+            )
+        }
     }
-    if (starting) StartGistDialog(onDismiss = { starting = false })
+    if (starting) Floating { StartGistDialog(onDismiss = { starting = false }) }
 }
 
 /** The Gist the member is in, what else is live, and Start a Gist. */
