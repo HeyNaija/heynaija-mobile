@@ -76,6 +76,8 @@ class AddSchoolViewModel(private val app: AppState, prefill: SchoolPrefill) : Vi
     val place = PlaceForm(prefill.country, prefill.state, prefill.lga, prefill.town)
     var operating by mutableStateOf("unknown")
     var closedYear by mutableStateOf("")
+    /** "More about the school" is open. */
+    var moreOpen by mutableStateOf(false)
     val years = YearsForm()
 
     init { load() }
@@ -206,30 +208,33 @@ private fun AddSchoolForm(state: AddSchoolState, viewModel: AddSchoolViewModel) 
                 placeholder = "Seventh-day Adventist Secondary School",
                 hint = "Its full name, as it was when you were there. Short forms like SDA, GSS or FGC are fine.",
             )
-            Field(
-                viewModel.otherNames,
-                { if (it.length <= OTHER_NAMES_MAX) viewModel.otherNames = it },
-                "Other names",
-                placeholder = "SDA Eleyi, Adventist High School",
-                optional = true,
-                hint = "What people also call it, or its old names, separated by commas. Up to 3.",
-            )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FieldLabel("Where it is", modifier = Modifier.semantics { heading() })
                 Hint("Where it was in your years. If it moved, give the place you went to.")
-                PlaceFields(viewModel.place, state.places, state.countries, required = true, landmark = true)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceGroup("Is it still open?") {
-                    for ((value, label) in OPERATING_CHOICES) {
-                        RadioChoice(label, viewModel.operating == value, { viewModel.operating = value })
-                    }
-                }
-                if (viewModel.operating == "closed") {
-                    YearField(viewModel.closedYear, { viewModel.closedYear = it }, "Year it closed", Modifier.widthIn(max = 200.dp), optional = true)
-                }
+                PlaceFields(viewModel.place, state.places, state.countries)
             }
             YearsFields(viewModel.years, viewModel.kind)
+            // Helpful to others, needed by nobody: folded, so the form is only what adding takes (ADR 0055).
+            Fold("More about the school (optional)", viewModel.moreOpen, { viewModel.moreOpen = !viewModel.moreOpen }) {
+                Field(
+                    viewModel.otherNames,
+                    { if (it.length <= OTHER_NAMES_MAX) viewModel.otherNames = it },
+                    "Other names",
+                    placeholder = "SDA Eleyi, Adventist High School",
+                    hint = "What people also call it, or its old names, separated by commas. Up to 3.",
+                )
+                LandmarkField(viewModel.place)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceGroup("Is it still open?") {
+                        for ((value, label) in OPERATING_CHOICES) {
+                            RadioChoice(label, viewModel.operating == value, { viewModel.operating = value })
+                        }
+                    }
+                    if (viewModel.operating == "closed") {
+                        YearField(viewModel.closedYear, { viewModel.closedYear = it }, "Year it closed", Modifier.widthIn(max = 200.dp), optional = true)
+                    }
+                }
+            }
             FormError(state.error)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton(if (state.busy) "Adding…" else "Add this school", { focus.clearFocus(); viewModel.add() }, busy = state.busy)
@@ -244,14 +249,14 @@ private fun AddSchoolForm(state: AddSchoolState, viewModel: AddSchoolViewModel) 
 private fun PossibleMatches(matches: List<SchoolResult>, busy: Boolean, viewModel: AddSchoolViewModel) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
-    val year = yearOf(viewModel.years.endYear)
+    val typed = viewModel.years.entry()?.copy(siteId = null)
     Panel {
         PanelTitle(
             "Is it one of these?",
-            "${if (matches.size == 1) "This school is already here" else "These schools are already here"}, with a name and place like yours. If one of them is yours, open it and add your years there, so your set finds you in one place.",
+            "${if (matches.size == 1) "This school is already here" else "These schools are already here"}, with a name and place like yours. If one of them is yours, open it and add it there, so your set finds you in one place. Your years are filled in for you.",
         )
         Rows(matches) { school ->
-            SchoolResultRow(school, null, app.platform.countryNames) { app.navigator.push(Route.School(school.slug, year = year)) }
+            SchoolResultRow(school, null, app.platform.countryNames) { app.navigator.push(Route.School(school.slug, typed = typed)) }
         }
         HorizontalDivider(color = colors.line)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

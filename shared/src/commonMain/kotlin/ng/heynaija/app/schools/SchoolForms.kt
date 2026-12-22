@@ -1,5 +1,7 @@
 package ng.heynaija.app.schools
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,16 +36,14 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -63,9 +64,10 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import ng.heynaija.app.LocalApp
-import ng.heynaija.app.api.FINDABLE_ONLY_ME
+import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.PlaceState
 import ng.heynaija.app.api.SchoolEntry
+import ng.heynaija.app.api.SchoolPage
 import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.nav.Route
@@ -120,8 +122,8 @@ class PlaceForm(country: String? = null, state: String? = null, lga: String? = n
     fun stateOf(places: SchoolPlaces?): PlaceState? = places?.states?.firstOrNull { it.slug == state }
 }
 
-/** Your years at a school and who can find you there, as a form keeps them. Only me until the member chooses otherwise. */
-class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean = false, findable: String = FINDABLE_ONLY_ME, siteId: String = "") {
+/** Your years at a school and who can find you there, as a form keeps them. A new school starts on [DEFAULT_FINDABLE] (ADR 0055). */
+class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean = false, findable: String = DEFAULT_FINDABLE, siteId: String = "") {
     var startYear by mutableStateOf(startYear)
     var endYear by mutableStateOf(endYear)
     var leftEarly by mutableStateOf(leftEarly)
@@ -135,8 +137,10 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
     var setYear by mutableStateOf("")
     /** Your other set (ADR 0051), for someone who repeated a class or spent an extra year: empty for none. */
     var otherSetYear by mutableStateOf("")
-    /** The other set's field is shown: after "Were you in two sets?", or when the entry has one. */
-    var otherSetOpen by mutableStateOf(false)
+    /** "Left early, repeated a class or in two sets?" is open: after a tap, or when the entry says one of them. */
+    var moreOpen by mutableStateOf(leftEarly)
+    /** "How people there knew you" is open, likewise. */
+    var knownOpen by mutableStateOf(false)
 
     /** What is wrong with the set field before it can go, or null. */
     fun setProblem(): String? = if (setYear.isNotBlank() && yearOf(setYear) == null) SET_YEAR_NEEDED else null
@@ -167,6 +171,15 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
         )
     }
 
+    /** [entry] with who is who, for [school]: a place that is not one of its places is left out. */
+    fun entryFor(school: SchoolPage): SchoolEntry? {
+        val entry = entry(whoIsWho = true) ?: return null
+        return if (entry.siteId != null && school.places.none { it.id == entry.siteId }) entry.copy(siteId = null) else entry
+    }
+
+    /** Why [entry] is null, in words. */
+    fun problem(): String = setProblem() ?: otherSetProblem() ?: YEARS_NEEDED
+
     fun fill(entry: SchoolEntry) {
         startYear = entry.startYear.toString()
         endYear = entry.endYear.toString()
@@ -177,8 +190,18 @@ class YearsForm(startYear: String = "", endYear: String = "", leftEarly: Boolean
         classOrCourse = entry.classOrCourse.orEmpty()
         setYear = entry.setYear?.toString().orEmpty()
         otherSetYear = entry.otherSetYear?.toString().orEmpty()
-        otherSetOpen = entry.otherSetYear != null
+        moreOpen = entry.leftEarly || entry.setYear != null || entry.otherSetYear != null
+        knownOpen = !entry.knownAs.isNullOrEmpty() || !entry.classOrCourse.isNullOrEmpty()
     }
+}
+
+/**
+ * A school that is not theirs yet: its form starts from what they [typed] on Add a school,
+ * so nothing is typed twice and Only me stays Only me, or from the [year] searched for.
+ */
+fun YearsForm.startFrom(typed: SchoolEntry?, year: Int?) {
+    if (typed != null) fill(typed)
+    else if (year != null && endYear.isEmpty()) endYear = year.toString()
 }
 
 /** A panel of a page, as the web's `content-panel`: a card with room inside. */
@@ -445,67 +468,104 @@ private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, val
 }
 
 /**
- * Where a school is (the web's place-fields.tsx): Nigeria and a state, then its LGA
- * and town; or another country and a city. [required]: Add a school needs a state
- * (in Nigeria) and a town; a search does not. [landmark]: Add a school also asks
- * what it is near.
+ * Where a school is, on the forms that add or correct one (the web's place-fields.tsx):
+ * Nigeria and a state, then its LGA and town; or another country and a city.
  */
 @Composable
-fun PlaceFields(form: PlaceForm, places: SchoolPlaces?, countries: List<Pair<String, String>>, required: Boolean, landmark: Boolean = false) {
-    val chosen = form.stateOf(places)
+fun PlaceFields(form: PlaceForm, places: SchoolPlaces?, countries: List<Pair<String, String>>) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PickerField(
-            "Country",
-            form.country,
-            listOf("NG" to "Nigeria") + countries,
-            form::chooseCountry,
-            placeholder = "Nigeria",
-        )
+        CountryField(form, countries)
         if (form.inNigeria) {
-            PickerField(
-                "State",
-                form.state,
-                places?.states.orEmpty().map { it.slug to it.name },
-                form::chooseState,
-                placeholder = if (required) "Choose a state" else "Any state",
-                none = if (required) null else "Any state",
-                enabled = places != null,
-            )
-            PickerField(
-                "LGA",
-                form.lga,
-                chosen?.lgas.orEmpty().map { it.slug to it.name },
-                { form.lga = it },
-                placeholder = if (chosen != null) "Any LGA" else "Choose a state first",
-                none = if (chosen != null) "Any LGA" else null,
-                optional = true,
-                enabled = chosen != null,
-            )
+            StateField(form, places, required = true)
+            LgaField(form, places, optional = true)
         }
-        Field(
-            form.town,
-            { if (it.length <= SCHOOL_TOWN_MAX) form.town = it },
-            if (form.inNigeria) "Town or area" else "City or town",
-            placeholder = if (form.inNigeria) "Eleyi" else "Accra",
-            optional = !required,
-        )
-        if (landmark) {
-            Field(
-                form.landmark,
-                { if (it.length <= SCHOOL_LANDMARK_MAX) form.landmark = it },
-                "Near",
-                placeholder = "Opposite the old market",
-                optional = true,
-                hint = "A landmark that helps others tell it apart from a school with the same name. Never a house address.",
-            )
+        TownField(form)
+    }
+}
+
+@Composable
+fun CountryField(form: PlaceForm, countries: List<Pair<String, String>>) =
+    PickerField("Country", form.country, listOf("NG" to "Nigeria") + countries, form::chooseCountry, placeholder = "Nigeria")
+
+@Composable
+fun StateField(form: PlaceForm, places: SchoolPlaces?, required: Boolean) = PickerField(
+    "State",
+    form.state,
+    places?.states.orEmpty().map { it.slug to it.name },
+    form::chooseState,
+    placeholder = if (required) "Choose a state" else "Any state",
+    none = if (required) null else "Any state",
+    enabled = places != null,
+)
+
+/** The LGAs of the state chosen. */
+@Composable
+fun LgaField(form: PlaceForm, places: SchoolPlaces?, optional: Boolean = false) {
+    val chosen = form.stateOf(places)
+    PickerField(
+        "LGA",
+        form.lga,
+        chosen?.lgas.orEmpty().map { it.slug to it.name },
+        { form.lga = it },
+        placeholder = if (chosen != null) "Any LGA" else "Choose a state first",
+        none = if (chosen != null) "Any LGA" else null,
+        optional = optional,
+        enabled = chosen != null,
+    )
+}
+
+@Composable
+fun TownField(form: PlaceForm) = Field(
+    form.town,
+    { if (it.length <= SCHOOL_TOWN_MAX) form.town = it },
+    if (form.inNigeria) "Town or area" else "City or town",
+    placeholder = if (form.inNigeria) "Eleyi" else "Accra",
+)
+
+/** A landmark near a school, for telling it apart from one with the same name. */
+@Composable
+fun LandmarkField(form: PlaceForm) = Field(
+    form.landmark,
+    { if (it.length <= SCHOOL_LANDMARK_MAX) form.landmark = it },
+    "Near",
+    placeholder = "Opposite the old market",
+    optional = true,
+    hint = "A landmark that helps others tell it apart from a school with the same name. Never a house address.",
+)
+
+/**
+ * What fewer people need in these forms, folded under a line that says what it is (the
+ * web's `school-more`, ADR 0055), so that a form is only what most people fill in.
+ */
+@Composable
+fun Fold(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = HeyNaija.colors
+    val turn by animateFloatAsState(if (open) 0f else -90f)
+    Column(modifier) {
+        Row(
+            Modifier
+                .heightIn(min = 44.dp)
+                .clip(Radii.control)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = if (open) "Open" else "Closed" }
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Chevron, null, Modifier.size(18.dp).rotate(turn), tint = colors.accentStrong)
+            Spacer(Modifier.width(6.dp))
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
     }
 }
 
 /**
- * Your years at a school and who can find you there (the web's years-fields.tsx),
- * on Add a school and on a school's own page. Only me is chosen until the member
- * chooses otherwise.
+ * Your years at a school and who can find you there (the web's years-fields.tsx), on Add
+ * a school and on a school's own screens. Two years and that choice are all most people
+ * need; the rest is folded. [whoIsWho]: the school's own screens also ask how people
+ * there knew you.
  */
 @Composable
 fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
@@ -521,16 +581,25 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
                 if (secondary) "Your set is usually the year you finished: \"2009 set\". Add a secondary school once you have finished there."
                 else "The year you finished, or the year you expect to finish.",
             )
-            CheckChoice("I left before finishing", form.leftEarly) { form.leftEarly = it }
-            Field(
-                form.setYear,
-                { form.setYear = yearInput(it) },
-                SET_YEAR_LABEL,
-                placeholder = "2009",
-                keyboardType = KeyboardType.Number,
-                hint = SET_YEAR_HINT,
-            )
-            OtherSetField(form)
+            Fold("Left early, repeated a class or in two sets?", form.moreOpen, { form.moreOpen = !form.moreOpen }) {
+                CheckChoice("I left before finishing", form.leftEarly) { form.leftEarly = it }
+                Field(
+                    form.setYear,
+                    { form.setYear = yearInput(it) },
+                    SET_YEAR_LABEL,
+                    placeholder = "2009",
+                    keyboardType = KeyboardType.Number,
+                    hint = SET_YEAR_HINT,
+                )
+                Field(
+                    form.otherSetYear,
+                    { form.otherSetYear = yearInput(it) },
+                    OTHER_SET_YEAR_LABEL,
+                    placeholder = "2010",
+                    keyboardType = KeyboardType.Number,
+                    hint = OTHER_SET_YEAR_HINT,
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChoiceGroup("Who can find you here") {
@@ -540,51 +609,42 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
             }
             Hint("Only members aged 18 and over can add schools or be found. You can change this at any time.")
         }
-        if (whoIsWho) WhoIsWhoFields(form, kind)
-    }
-}
-
-/**
- * A second set (ADR 0051), kept out of the way: "Were you in two sets?" opens the
- * field, which shows at once when the entry has one. Opened by a tap, the cursor goes
- * in it, since the words tapped are gone.
- */
-@Composable
-private fun OtherSetField(form: YearsForm) {
-    val focus = remember { FocusRequester() }
-    var opened by remember { mutableStateOf(false) }
-    LaunchedEffect(opened) {
-        if (opened) {
-            withFrameMillis { }
-            runCatching { focus.requestFocus() }
+        if (whoIsWho) {
+            Fold("$WHO_IS_WHO_TITLE (optional)", form.knownOpen, { form.knownOpen = !form.knownOpen }) { WhoIsWhoFields(form, kind) }
         }
     }
-    if (form.otherSetOpen) {
-        Field(
-            form.otherSetYear,
-            { form.otherSetYear = yearInput(it) },
-            OTHER_SET_YEAR_LABEL,
-            placeholder = "2010",
-            keyboardType = KeyboardType.Number,
-            focusRequester = focus,
-            hint = OTHER_SET_YEAR_HINT,
-        )
-    } else {
-        TextAction(OTHER_SET_OPEN, {
-            form.otherSetOpen = true
-            opened = true
-        })
-    }
 }
 
-/** "How people there knew you" (ADR 0051): the name they went by, and their class or house, or course. Both optional, as the hint says, so the labels do not repeat it, as on the website. */
+/** [YearsFields] on a school's own screens. A school with more than one place asks which one you went to. */
+@Composable
+fun EntryFields(school: SchoolPage, years: YearsForm) {
+    val countries = LocalApp.current.platform.countryNames
+    if (school.places.size > 1) {
+        PickerField(
+            "Where you went",
+            years.siteId,
+            school.places.map { place -> place.id to listOfNotNull(placeText(place, countries), spanText(place.fromYear, place.toYear)).joinToString(" · ") },
+            { years.siteId = it },
+            placeholder = "Not sure",
+            none = "Not sure",
+        )
+    }
+    YearsFields(years, school.kind, whoIsWho = true)
+}
+
+/** Why your years at a school did not save, in words. */
+fun entrySaveWords(e: Exception): String = when {
+    schoolsClosed(e) -> closedWords(e)
+    e is ApiException && e.status >= 500 -> "Could not save it. Try again in a moment."
+    e is ApiException -> refusalWords(e, "Could not save it. Check your years.")
+    else -> "Could not save it. Check your connection and try again."
+}
+
+/** "How people there knew you" (ADR 0051): the name they went by, and their class or house, or course. The line that opens them says they are optional. */
 @Composable
 private fun WhoIsWhoFields(form: YearsForm, kind: String) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(WHO_IS_WHO_TITLE)
-            Hint(WHO_IS_WHO_HINT)
-        }
+        Hint(WHO_IS_WHO_HINT)
         Field(
             form.knownAs,
             { form.knownAs = it.take(WHO_IS_WHO_MAX) },

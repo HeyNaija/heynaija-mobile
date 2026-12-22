@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
@@ -475,7 +474,8 @@ private fun NameFields(form: NameForm) {
 /** A place: where it is, a landmark, and its years. */
 @Composable
 private fun SiteFields(form: SiteForm, state: SuggestChangeState) {
-    PlaceFields(form.place, state.places, state.countries, required = true, landmark = true)
+    PlaceFields(form.place, state.places, state.countries)
+    LandmarkField(form.place)
     SpanFields(form.fromYear, { form.fromYear = it }, form.toYear, { form.toYear = it }, "The years the school was here. Leave them empty if you are not sure.")
 }
 

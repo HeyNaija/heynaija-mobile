@@ -14,6 +14,7 @@ import ng.heynaija.app.api.PeopleList
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.api.PostImage
+import ng.heynaija.app.api.SchoolEntry
 import ng.heynaija.app.media.MediaOrigin
 import ng.heynaija.app.media.VideoLend
 
@@ -81,9 +82,15 @@ sealed interface Route {
     data class AddSchool(val prefill: SchoolPrefill = SchoolPrefill()) : Route
     /**
      * A school's page. [year]: the year searched for, which "Were you here?" starts
-     * from. [added]: the member has just added it, and the page says so.
+     * from. [added]: the member has just added it, and the page says so. [typed]: their
+     * years and who can find them, as typed on Add a school, which that form starts from.
      */
-    data class School(val slug: String, val year: Int? = null, val added: Boolean = false) : Route
+    data class School(val slug: String, val year: Int? = null, val added: Boolean = false, val typed: SchoolEntry? = null) : Route
+    /**
+     * The member's years at one of their schools, who can find them there, how people there
+     * knew them, and Remove. [known]: opened to add the name they went by.
+     */
+    data class SchoolYears(val slug: String, val known: Boolean = false) : Route
     /** One list of people at one of the member's schools, a page at a time. */
     data class SchoolPeople(val slug: String, val list: PeopleList) : Route
     /** A school's History (ADR 0052): every change to it, newest first, with Yes, No and Undo. */
@@ -318,6 +325,15 @@ class Navigator {
         if (at == stack.lastIndex) return
         motion = Motion.Pop
         while (stack.lastIndex > at) stack.removeAt(stack.lastIndex).viewModelStore.clear()
+    }
+
+    /**
+     * Closes the screens right under the one on top that [done] names, so that Back passes
+     * them: the Add a school form, once the member added one of the schools it offered.
+     */
+    fun closeUnder(done: (Route) -> Boolean) {
+        val stack = stacks.getValue(tab)
+        while (stack.size > 2 && done(stack[stack.lastIndex - 1].route)) stack.removeAt(stack.lastIndex - 1).viewModelStore.clear()
     }
 
     fun select(target: Tab) {

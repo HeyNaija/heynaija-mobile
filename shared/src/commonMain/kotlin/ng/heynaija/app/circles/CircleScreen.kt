@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,14 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -67,17 +64,17 @@ import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.schools.FIND_YOUR_SET_NOT_OPEN
 import ng.heynaija.app.schools.Note
-import ng.heynaija.app.schools.TextAction
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Confirm
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
+import ng.heynaija.app.ui.PostButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
-import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.postButtonRoom
 
 // A circle's screen (the web's /circles/<id>, ADR 0053): its short name with the school
 // under it, who can see what is posted there, People, Show in my Following feed and
@@ -285,8 +282,8 @@ fun CircleScreen(id: String) {
                     PostList(
                         posts,
                         list = posts.list,
-                        empty = if (alone) circleAloneText(circle) else "Nothing has been posted in this circle yet.",
-                        bottomPadding = 72.dp,
+                        empty = if (alone) circleAloneText(circle) else "Nothing has been posted here yet. Start it off: a memory, an old photo, or a plan to meet up.",
+                        bottomPadding = postButtonRoom(),
                         onRefresh = viewModel::refresh,
                     ) {
                         item(key = "header") {
@@ -302,13 +299,7 @@ fun CircleScreen(id: String) {
         }
         if (circle != null && circle.joined && refused == null && !state.notOpen) {
             val short = circleShortName(circle)
-            FloatingActionButton(
-                onClick = { app.navigator.push(Route.Compose(circle = circle)) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                containerColor = HeyNaija.colors.accent,
-                contentColor = HeyNaija.colors.accentInk,
-                shape = Radii.card,
-            ) { Icon(Icons.Pen, "Post in $short", Modifier.size(22.dp)) }
+            PostButton("Post in $short") { app.navigator.push(Route.Compose(circle = circle)) }
         }
     } }
 }
@@ -325,20 +316,9 @@ private fun Header(circle: Circle, state: CircleScreenState, viewModel: CircleVi
     var leaving by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(ListGutter)) {
         Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Title(circle)
-                if (circle.joined) {
-                    HorizontalDivider(color = colors.line)
-                    FollowingSwitch(circle.inFollowing, viewModel::setFollowing)
-                    HorizontalDivider(color = colors.line)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SecondaryButton("People", { app.navigator.push(Route.CirclePeople(circle.id)) }, Modifier.heightIn(min = 44.dp))
-                        TextAction(if (state.working) "Leaving…" else "Leave this circle", { if (!state.working) leaving = true })
-                    }
+            Box(Modifier.padding(16.dp)) {
+                Title(circle, onPeople = { app.navigator.push(Route.CirclePeople(circle.id)) }) {
+                    if (circle.joined) CircleMenu(circle, viewModel::setFollowing, onLeave = { if (!state.working) leaving = true })
                 }
             }
         }
@@ -355,25 +335,29 @@ private fun Header(circle: Circle, state: CircleScreenState, viewModel: CircleVi
     }
 }
 
-/** The lock and the short name, the school under it (it opens the school), the count, and the privacy line. */
+/**
+ * The lock and the short name, the school under it (it opens the school), the count, and
+ * the privacy line. [onPeople]: the count opens the circle's people. [menu]: the member's
+ * choices, in the corner, so the circle's posts are what fills the screen.
+ */
 @Composable
-private fun Title(circle: Circle) {
+private fun Title(circle: Circle, onPeople: (() -> Unit)? = null, menu: @Composable () -> Unit = {}) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val school = circle.school
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircleMark(52.dp)
-            Spacer(Modifier.width(16.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            CircleMark(44.dp, small = true)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 // The school is the line under it, so the heading is the circle's own short name.
-                Text(circleShortName(circle), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+                Text(circleShortName(circle), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
                         .clip(Radii.control)
                         .clickable(onClickLabel = "Open ${school.name}", role = Role.Button) { app.navigator.push(Route.School(school.slug)) },
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = Alignment.TopStart,
                 ) {
                     Text(
                         buildAnnotatedString {
@@ -385,36 +369,51 @@ private fun Title(circle: Circle) {
                     )
                 }
             }
+            menu()
         }
-        Text(
-            circleMembersText(circle.members, circle.joined),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.ink,
-        )
+        val count = circleMembersText(circle.members, circle.joined)
+        if (onPeople == null) {
+            Text(count, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.ink)
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clip(Radii.control)
+                    .clickable(onClickLabel = "See the people in this circle", role = Role.Button, onClick = onPeople),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(count, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.ink)
+                Text("People", style = MaterialTheme.typography.labelLarge, color = colors.accentStrong)
+                Icon(Icons.Next, null, Modifier.size(18.dp), tint = colors.accentStrong)
+            }
+        }
         PrivacyLine(circle)
     }
 }
 
-/** Show in my Following feed: the whole row is the switch, for a thumb and for screen readers. */
+/** The member's choices in the circle: whether its posts are in their Following feed, and leaving it. */
 @Composable
-private fun FollowingSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun CircleMenu(circle: Circle, onFollowing: (Boolean) -> Unit, onLeave: () -> Unit) {
     val colors = HeyNaija.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(Radii.control)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Show in my Following feed", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = colors.ink)
-        Switch(
-            on,
-            onCheckedChange = null,
-            modifier = Modifier.padding(start = 12.dp),
-            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentInk),
-        )
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(44.dp).clip(Radii.control).clickable(role = Role.Button) { open = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Dots, "Circle options", Modifier.size(20.dp), tint = colors.muted) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Show in my Following feed") },
+                modifier = Modifier.semantics { stateDescription = if (circle.inFollowing) "On" else "Off" },
+                trailingIcon = { if (circle.inFollowing) Icon(Icons.Check, null, Modifier.size(18.dp), tint = colors.accentStrong) },
+                onClick = { open = false; onFollowing(!circle.inFollowing) },
+            )
+            DropdownMenuItem(
+                text = { Text("Leave this circle", color = colors.danger) },
+                onClick = { open = false; onLeave() },
+            )
+        }
     }
 }
 

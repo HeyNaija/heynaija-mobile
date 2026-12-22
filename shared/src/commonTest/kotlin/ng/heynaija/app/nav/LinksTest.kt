@@ -204,6 +204,7 @@ class LinksTest {
         "/schools/[slug]/history" to "app",
         "/schools/[slug]/people/[list]" to "app",
         "/schools/[slug]/same" to "app",
+        "/schools/[slug]/years" to "app",
         "/schools/new" to "app",
         "/search" to "app",
         "/settings" to "app",
@@ -283,6 +284,9 @@ class LinksTest {
         assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.Set), routeOf("/schools/sda-eleyi-ife/people/set", web))
         assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.Years), routeOf("/schools/sda-eleyi-ife/people/years?cursor=abc", web))
         assertEquals(Route.SchoolPeople("sda-eleyi-ife", PeopleList.School), routeOf("/schools/sda-eleyi-ife/people/school", web))
+        // Your years there, which the school's page opens (ADR 0055).
+        assertEquals(Route.SchoolYears("sda-eleyi-ife"), routeOf("/schools/sda-eleyi-ife/years#known", web))
+        assertNull(routeOf("/schools/sda-eleyi-ife/years/more", web))
         assertNull(routeOf("/schools/sda-eleyi-ife/people/everyone", web))
         assertNull(routeOf("/schools/sda-eleyi-ife/people", web))
         assertNull(routeOf("/schools/Not_A_Slug", web))

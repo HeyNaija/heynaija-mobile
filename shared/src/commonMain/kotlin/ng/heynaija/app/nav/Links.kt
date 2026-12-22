@@ -219,6 +219,7 @@ private fun schoolsRoute(parts: List<String>, query: Map<String, String>): Route
         slug == null -> null
         parts.size == 1 -> Route.School(slug, year = query["year"]?.takeIf { Regex("^\\d{4}$").matches(it) }?.toInt())
         parts.size == 3 && parts[1] == "people" -> PeopleList.of(parts[2])?.let { Route.SchoolPeople(slug, it) }
+        parts == listOf(slug, "years") -> Route.SchoolYears(slug)
         // Correcting a school (ADR 0052). History's ?cursor= and its notes are the website's; the app pages as you scroll.
         parts == listOf(slug, "history") -> Route.SchoolHistory(slug)
         parts == listOf(slug, "change") -> Route.SuggestSchoolChange(slug)
@@ -243,7 +244,7 @@ private fun prefilled(query: Map<String, String>, key: String): String? =
 
 /** A Find your set screen, circles included, which only a member with Find your set may open. */
 val Route.schoolsLink: Boolean
-    get() = this is Route.Schools || this is Route.AddSchool || this is Route.School || this is Route.SchoolPeople ||
+    get() = this is Route.Schools || this is Route.AddSchool || this is Route.School || this is Route.SchoolYears || this is Route.SchoolPeople ||
         this is Route.SchoolHistory || this is Route.SuggestSchoolChange || this is Route.SameSchool || this is Route.ReportSchool ||
         this is Route.Circles || this is Route.Circle || this is Route.CirclePeople
 

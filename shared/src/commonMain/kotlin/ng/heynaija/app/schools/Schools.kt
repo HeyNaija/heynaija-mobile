@@ -40,20 +40,51 @@ fun kindLabel(kind: String): String = SCHOOL_KINDS.firstOrNull { it.first == kin
 /** One answer to "Who can find you here". */
 data class FindableChoice(val value: String, val label: String, val hint: String)
 
-/** Only me first: every school a member adds is private to them until they choose otherwise. */
+/** The widest first, as on the website. Each hint says which circles the choice puts you in (ADR 0053). */
 val FINDABLE_CHOICES = listOf(
-    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here, and you’re in none of its circles."),
-    FindableChoice(
-        FINDABLE_YEARS,
-        "My years",
-        "Members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.",
-    ),
     FindableChoice(
         FINDABLE_SCHOOL,
         "Anyone from this school",
-        "Any member who adds this school, whatever their years. You also join its circle for all years.",
+        "Any member who adds this school, whatever their years. You join your set’s circle, if you have a set, and its circle for all years.",
     ),
+    FindableChoice(
+        FINDABLE_YEARS,
+        "My years",
+        "Only members who were here in any of your years, once they add the school too. You join your set’s circle, if you have a set.",
+    ),
+    FindableChoice(FINDABLE_ONLY_ME, "Only me", "Nobody can see that you were here, and you’re in none of its circles."),
 )
+
+/** What the forms start on for a school the member has not added yet (ADR 0055 in the web repository). */
+const val DEFAULT_FINDABLE = FINDABLE_SCHOOL
+
+/** The member's set or sets at a school, or null when they are in none: "2009 set", "2009 and 2010 sets". */
+fun setsText(entry: SchoolEntry): String? = setsOf(entry).takeIf { it.isNotEmpty() }?.let { yourSetsText(it).removePrefix("your ") }
+
+/** Who can find the member at a school, in a sentence on its page. */
+fun findableText(findable: String): String = when (findable) {
+    FINDABLE_SCHOOL -> "Anyone from this school can find you."
+    FINDABLE_YEARS -> "Members from your years can find you."
+    else -> "Only you can see that you were here."
+}
+
+/**
+ * The welcome on a school's page just after adding it (ADR 0055): the member's set, and how
+ * many are in its circle already. [others] leaves the member out; null when they are in no
+ * circle there. [setCircle]: the circle is their set's, not the one for all years.
+ */
+fun welcomeText(entry: SchoolEntry, others: Int?, setCircle: Boolean): Pair<String, String> {
+    if (entry.findable == FINDABLE_ONLY_ME) {
+        return "Added to your schools" to "Only you can see that you were here. You can let people find you whenever you like."
+    }
+    val title = setsText(entry)?.let { "You’re in the $it" } ?: "Added to your schools"
+    val where = if (setCircle) "your set’s circle" else "the circle for all years"
+    return title to when {
+        others == null -> "People from here show below as they add the school."
+        others <= 0 -> "You’re the first one in $where. Others join it as they add the school."
+        else -> "${if (others == 1) "1 person is" else "${grouped(others)} people are"} already in $where. Say hello."
+    }
+}
 
 fun findableLabel(value: String): String = FINDABLE_CHOICES.firstOrNull { it.value == value }?.label ?: "Only me"
 
@@ -130,10 +161,10 @@ fun spanText(from: Int?, to: Int?): String? = when {
 /** "Closed in 2011", or "Closed" when the year is not known. */
 fun closedText(year: Int?): String = if (year != null) "Closed in $year" else "Closed"
 
-/** "Eleyi, Ife Central, Osun" in Nigeria; "Accra, Ghana" abroad. A town named like its LGA says it once. */
+/** "Eleyi, Ife Central, Osun" in Nigeria; "Accra, Ghana" abroad. A town named like its LGA, or written with its state ("Yaba, Lagos"), says it once. */
 fun placeText(place: SchoolPlace, countries: CountryNames): String {
     val parts = if (place.country == "NG") listOf(place.town, place.lgaName, place.stateName) else listOf(place.town, countries.of(place.country))
-    return parts.filterNotNull().filter { it.isNotBlank() }.distinct().joinToString(", ")
+    return parts.filterNotNull().flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
 }
 
 /** What a school's line under its name says: its kind, place, and when it closed. */
@@ -288,8 +319,7 @@ const val SET_YEAR_LABEL = "Your set, if it isn’t the year you finished"
 const val SET_YEAR_HINT = "If you left early or repeated a class, give the year your class finished. Leave it empty otherwise."
 const val SET_YEAR_NEEDED = "Give your set as a year, like 2009, or leave it empty."
 
-/** The years form's second set (ADR 0051), for someone who repeated a class or spent an extra year: hidden behind [OTHER_SET_OPEN]. */
-const val OTHER_SET_OPEN = "Were you in two sets?"
+/** The years form's second set (ADR 0051), for someone who repeated a class or spent an extra year. */
 const val OTHER_SET_YEAR_LABEL = "Your other set"
 const val OTHER_SET_YEAR_HINT =
     "If you repeated a class or spent an extra year, you can be in two sets here. Give the year the other set finished. Your two sets can be at most 2 years apart."
@@ -373,4 +403,15 @@ class SchoolChanges {
 
     /** The note left for the screen at [at], once. */
     fun takeNote(at: String = NoteAt.FIND_YOUR_SET): SchoolNote? = notes.remove(at)
+}
+
+/** The most schools a search brings back (the API's limit). */
+const val SEARCH_LIMIT = 20
+const val FOUND_MORE = "There may be more. Add part of the name, or a town, to narrow it down."
+
+/** The heading over a search's schools: a full list is the first of them, not all of them. */
+fun foundText(count: Int): String = when {
+    count == 1 -> "1 school found"
+    count >= SEARCH_LIMIT -> "The first $count schools"
+    else -> "$count schools found"
 }

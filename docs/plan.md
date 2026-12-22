@@ -186,12 +186,17 @@ What the apps do now, what comes next, and what the backend
   never sent before the question opens) and again with its answer. Before the
   first question, the round's waiting room: how many are waiting, and up to 12
   faces with names. Going back from the screen leaves it at once.
-- **Find your set** (ADRs 0050 to 0052 in the web repository), for members 18
-  and over the `findYourSet` flag is on for: **Find your set** in Settings, and a
-  Schools section there with each school, its years and who can find you.
-  Finding a school by where it is (country, state, LGA, town), a year and its
-  name; adding one, with "Is it one of these?" when it may be there already.
-  A school's page: its names and place, your years and who can find you, Who's
+- **Find your set** (ADRs 0050 to 0055 in the web repository), for members 18
+  and over the `findYourSet` flag is on for: a card on the Communities tab,
+  **Find your set** in Settings, and a Schools section there with each school,
+  its years and who can find you. Finding a school by its name and state, or
+  its town, LGA, year or another country, which are folded; adding one, with
+  "Is it one of these?" when it may be there already; opening one of those fills
+  its form in with what was typed. The forms start on
+  **Anyone from this school**. Adding a school opens its page on the set you are
+  in and the way into its circle. A school's page: its names and place, a line
+  with your years and who can find you, whose **Change** opens **Your years
+  here** (saving goes back to the school's page; Remove is there too), Who's
   here (your set, and around your years, each person with Follow and "I don't
   know this person", which Undo takes back), the whole lists as you scroll, and
   About this school. A follow from someone in your set says so under "followed
@@ -200,15 +205,20 @@ What the apps do now, what comes next, and what the backend
   isn't my school after a merge; and Report this school. Site moderators also get
   Lock, Unlock and Undo now. Country names come from the phone, in English as on
   the website, and links to `/schools` pages open their screens. Who is who (ADR
-  0051): on a school's page, "How people there knew you" takes the name you went
-  by and your class or house (or course); both show as "At school: …" in that
+  0051): on **Your years here**, "How people there knew you" takes the name you
+  went by and your class or house (or course); both show as "At school: …" in that
   school's lists and in Settings. Circles (ADR 0053): a private place for each
   school's set and one for all its years. **Your circles** in Settings and Find
-  your set; a circle's screen with its privacy line, **Show in my Following
-  feed**, People, Leave and Join again, its posts and a Post button. A post in a
+  your set; a circle's screen with its privacy line, People, a menu with **Show in
+  my Following feed** and Leave, Join again after leaving, its posts and a Post
+  button. A post in a
   circle carries a lock and the circle's name, has no repost, quote, share or
   pin, and its replies and updates stay in the circle; notifications name the
   circle. Links to `/circles` pages open their screens.
+- **Tabs:** each tab keeps its own screens, so the same screen (a circle, a
+  school, a profile) can be open in more than one. The tab it was opened from
+  stays lit, and Back returns the way you came. The post button stands higher
+  when Notifications or Profile is the open tab, clear of the tab bar's curve.
 - **Settings:** profile name, bio and photo; deleting the account (with the
   sign-in again the API asks for) or calling it off; links to the rules and
   privacy notice. Changing the email or handle is on the web for now. Under

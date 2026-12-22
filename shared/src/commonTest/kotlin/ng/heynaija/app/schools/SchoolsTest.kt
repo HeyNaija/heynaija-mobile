@@ -88,6 +88,8 @@ class SchoolsTest {
         // A town named like its LGA says it once.
         assertEquals("Ife Central, Osun", placeText(ng.copy(town = "Ife Central"), countries))
         assertEquals("Osun", placeText(ng.copy(town = "", lgaName = null), countries))
+        // The public lists write some towns with their state.
+        assertEquals("Yaba, Lagos", placeText(ng.copy(town = "Yaba, Lagos", lgaName = null, stateName = "Lagos"), countries))
         assertEquals("Accra, Ghana", placeText(SchoolPlace(country = "GH", town = "Accra"), countries))
         // A code the phone has no name for shows as the code, as on the web.
         assertEquals("Somewhere, ZZ", placeText(SchoolPlace(country = "ZZ", town = "Somewhere"), countries))
@@ -200,7 +202,7 @@ class SchoolsTest {
     fun theYearsFormTakesAnOtherSet() {
         val form = YearsForm("2003", "2010")
         // Kept out of the way until asked for: empty, and nothing to clear.
-        assertFalse(form.otherSetOpen)
+        assertFalse(form.moreOpen)
         assertNull(form.entry()!!.otherSetYear)
         assertTrue(form.entry()!!.sendSets)
 
@@ -220,11 +222,11 @@ class SchoolsTest {
         // An entry with an other set opens the field, filled; one without keeps it closed.
         val filled = YearsForm()
         filled.fill(SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS, otherSetYear = 2009))
-        assertTrue(filled.otherSetOpen)
+        assertTrue(filled.moreOpen)
         assertEquals("2009", filled.otherSetYear)
         assertEquals(2009, filled.entry()!!.otherSetYear)
         filled.fill(SchoolEntry(2003, 2010, false, null, FINDABLE_YEARS))
-        assertFalse(filled.otherSetOpen)
+        assertFalse(filled.moreOpen)
         assertEquals("", filled.otherSetYear)
     }
 
@@ -267,11 +269,58 @@ class SchoolsTest {
 
     @Test
     fun theWordsForChoicesAndKinds() {
-        assertEquals(listOf("Only me", "My years", "Anyone from this school"), FINDABLE_CHOICES.map { it.label })
+        assertEquals(listOf("Anyone from this school", "My years", "Only me"), FINDABLE_CHOICES.map { it.label })
         assertEquals("Only me", findableLabel(FINDABLE_ONLY_ME))
         assertEquals("Anyone from this school", findableLabel(FINDABLE_SCHOOL))
         assertEquals("College of education", kindLabel("college_of_education"))
         assertEquals("School", kindLabel("something_new"))
+    }
+
+    @Test
+    fun aNewSchoolStartsOnAnyoneFromThisSchoolAndAnEntryKeepsItsOwnChoice() {
+        // Only the forms start open (ADR 0055): an entry already there is never widened.
+        assertEquals(FINDABLE_SCHOOL, YearsForm("2003", "2009").entry()!!.findable)
+        val mine = YearsForm()
+        mine.fill(SchoolEntry(2003, 2009, false, null, FINDABLE_ONLY_ME))
+        assertEquals(FINDABLE_ONLY_ME, mine.entry()!!.findable)
+        // What the API leaves out is read as the private choice.
+        assertEquals(FINDABLE_ONLY_ME, SchoolEntry(2003, 2009).findable)
+    }
+
+    @Test
+    fun whatWasSaidBeforeOpensWithTheForm() {
+        val form = YearsForm()
+        form.fill(SchoolEntry(2003, 2009, false, null, FINDABLE_SCHOOL))
+        assertFalse(form.moreOpen)
+        assertFalse(form.knownOpen)
+        form.fill(SchoolEntry(2003, 2007, true, null, FINDABLE_SCHOOL, knownAs = "Ada Nwosu"))
+        assertTrue(form.moreOpen)
+        assertTrue(form.knownOpen)
+    }
+
+    @Test
+    fun theWelcomeSaysTheSetAndWhoIsInItsCircle() {
+        val entry = SchoolEntry(2003, 2009, false, null, FINDABLE_SCHOOL)
+        assertEquals("2009 set", setsText(entry))
+        assertEquals("2009 and 2010 sets", setsText(entry.copy(otherSetYear = 2010)))
+        assertNull(setsText(entry.copy(leftEarly = true)))
+        assertEquals("You’re in the 2009 set" to "4 people are already in your set’s circle. Say hello.", welcomeText(entry, 4, setCircle = true))
+        assertEquals("1 person is already in your set’s circle. Say hello.", welcomeText(entry, 1, setCircle = true).second)
+        assertEquals(
+            "You’re the first one in your set’s circle. Others join it as they add the school.",
+            welcomeText(entry, 0, setCircle = true).second,
+        )
+        // In no set (left early, none picked): the circle for all years.
+        assertEquals(
+            "Added to your schools" to "7 people are already in the circle for all years. Say hello.",
+            welcomeText(entry.copy(leftEarly = true), 7, setCircle = false),
+        )
+        assertEquals("People from here show below as they add the school.", welcomeText(entry, null, setCircle = false).second)
+        // Only me: never says they are in a set others see.
+        assertEquals("Added to your schools", welcomeText(entry.copy(findable = FINDABLE_ONLY_ME), null, setCircle = false).first)
+        assertEquals("Only you can see that you were here.", findableText(FINDABLE_ONLY_ME))
+        assertEquals("Members from your years can find you.", findableText(FINDABLE_YEARS))
+        assertEquals("Anyone from this school can find you.", findableText(FINDABLE_SCHOOL))
     }
 
     @Test
@@ -311,5 +360,29 @@ class SchoolsTest {
         assertNull(changes.takeNote(NoteAt.history("other")))
         assertEquals(SchoolNote("Your change is live.", "c1"), changes.takeNote(NoteAt.history("sda")))
         assertNull(changes.takeNote(NoteAt.history("sda")))
+    }
+
+    @Test
+    fun aFullListSaysItIsTheFirstOfThem() {
+        assertEquals("1 school found", foundText(1))
+        assertEquals("4 schools found", foundText(4))
+        assertEquals("The first 20 schools", foundText(20))
+    }
+
+    @Test
+    fun whatWasTypedOnAddASchoolGoesToASchoolAlreadyHere() {
+        val typed = YearsForm("2000", "2006", findable = "only_me").apply { setYear = "2007" }
+        val there = YearsForm().apply { startFrom(typed.entry(), year = null) }
+        assertEquals("2000", there.startYear)
+        assertEquals("2006", there.endYear)
+        assertEquals("2007", there.setYear)
+        assertTrue(there.moreOpen)
+        // Only me stays Only me: the form there never starts wider than what was chosen.
+        assertEquals("only_me", there.findable)
+
+        val searched = YearsForm().apply { startFrom(typed = null, year = 2009) }
+        assertEquals("", searched.startYear)
+        assertEquals("2009", searched.endYear)
+        assertEquals(DEFAULT_FINDABLE, searched.findable)
     }
 }
