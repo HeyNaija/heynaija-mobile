@@ -31,7 +31,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -132,6 +134,7 @@ import ng.heynaija.app.schools.SameSchoolScreen
 import ng.heynaija.app.schools.SchoolHistoryScreen
 import ng.heynaija.app.schools.SchoolPeopleScreen
 import ng.heynaija.app.schools.SchoolScreen
+import ng.heynaija.app.schools.SchoolYearsScreen
 import ng.heynaija.app.schools.SuggestChangeScreen
 import ng.heynaija.app.search.HashtagScreen
 import ng.heynaija.app.search.SearchScreen
@@ -288,7 +291,9 @@ private fun Shell(app: AppState) {
         ) { padding ->
             AnimatedContent(
                 targetState = page,
-                modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
+                // Consumed, so a screen's imePadding rests its form on the keyboard and not on the tab bar's height above it.
+                modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())
+                    .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding())),
                 transitionSpec = {
                     // Deeper slides in from the right, back slides out to it, and switching tabs fades.
                     when (navigator.motion) {
@@ -423,6 +428,7 @@ private fun Screen(entry: Entry) {
         Route.Schools -> FindYourSetScreen()
         is Route.AddSchool -> AddSchoolScreen(route)
         is Route.School -> SchoolScreen(route)
+        is Route.SchoolYears -> SchoolYearsScreen(route)
         is Route.SchoolPeople -> SchoolPeopleScreen(route)
         is Route.SchoolHistory -> SchoolHistoryScreen(route)
         is Route.SuggestSchoolChange -> SuggestChangeScreen(route)

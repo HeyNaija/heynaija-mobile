@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,25 +52,27 @@ import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.Community
 import ng.heynaija.app.api.CommunityRef
 import ng.heynaija.app.api.mediaUrl
-import ng.heynaija.app.launchCatching
 import ng.heynaija.app.games.chess.CommunityChessLine
+import ng.heynaija.app.launchCatching
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
+import ng.heynaija.app.schools.TextAction
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.CommunitiesSkeletonList
 import ng.heynaija.app.ui.CommunityDetailSkeleton
 import ng.heynaija.app.ui.Icons
-import ng.heynaija.app.ui.Loading
+import ng.heynaija.app.ui.PostButton
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.plural
+import ng.heynaija.app.ui.postButtonRoom
 
 /** A community's photo, or its first letter on the sage wash. */
 @Composable
@@ -166,9 +168,38 @@ fun CommunitiesScreen() {
                             color = HeyNaija.colors.muted,
                         )
                     }
+                    if (app.me?.has("findYourSet") == true) item(key = "schools") { SchoolsCard() }
                     items(state.communities, key = { it.id }) { community ->
                         CommunityCard(community, onToggle = { viewModel.toggle(community) })
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Find your set and Your circles (ADR 0050, 0053), where members look for their people (ADR 0055), as on the web. */
+@Composable
+private fun SchoolsCard() {
+    val navigator = LocalApp.current.navigator
+    val colors = HeyNaija.colors
+    Card(onClick = { navigator.push(Route.Schools) }) {
+        Row(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 6.dp)) {
+            Box(Modifier.size(48.dp).clip(Radii.control).background(colors.accentSoft), contentAlignment = Alignment.Center) {
+                Icon(Icons.School, null, Modifier.size(22.dp), tint = colors.accentStrong)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Find your set", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                Text(
+                    "The people you went to school with, and a private circle for your set.",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    TextAction("Your schools", { navigator.push(Route.Schools) })
+                    TextAction("Your circles", { navigator.push(Route.Circles) })
                 }
             }
         }
@@ -290,7 +321,7 @@ fun CommunityScreen(slug: String) {
                     }
                     // Where only an automated account starts posts, a line says so instead of the Post button.
                     val notice = botOnlyNotice(community.slug)
-                    PostList(posts, empty = "Nothing has been posted in ${community.name} yet.", bottomPadding = if (notice == null) 72.dp else 0.dp, onRefresh = viewModel::refresh) {
+                    PostList(posts, empty = "Nothing has been posted in ${community.name} yet.", bottomPadding = if (notice == null) postButtonRoom() else 0.dp, onRefresh = viewModel::refresh) {
                         item(key = "header") { Header(community, viewModel::toggle, viewModel::toggleAnnouncements) }
                         if (notice != null) item(key = "bot-only") { Notice(notice) }
                     }
@@ -298,13 +329,7 @@ fun CommunityScreen(slug: String) {
             }
         }
         if (community?.viewerIsMember == true && !isBotOnly(community.slug)) {
-            FloatingActionButton(
-                onClick = { app.navigator.push(Route.Compose(community = CommunityRef(community.slug, community.name))) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                containerColor = HeyNaija.colors.accent,
-                contentColor = HeyNaija.colors.accentInk,
-                shape = Radii.card,
-            ) { Icon(Icons.Pen, "Post in ${community.name}", Modifier.size(22.dp)) }
+            PostButton("Post in ${community.name}") { app.navigator.push(Route.Compose(community = CommunityRef(community.slug, community.name))) }
         }
     }
 }

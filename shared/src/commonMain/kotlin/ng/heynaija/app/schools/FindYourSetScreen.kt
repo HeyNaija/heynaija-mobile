@@ -83,7 +83,6 @@ import ng.heynaija.app.ui.Loading
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
-import ng.heynaija.app.ui.SecondaryButton
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.rememberNow
 
@@ -128,6 +127,8 @@ class FindYourSetViewModel(private val app: AppState) : ViewModel() {
     val place = PlaceForm()
     var year by mutableStateOf("")
     var name by mutableStateOf("")
+    /** "Search by town, year or another country" is open. */
+    var moreOpen by mutableStateOf(false)
     var formError by mutableStateOf<String?>(null)
 
     init {
@@ -302,7 +303,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Text(
-            "Add the schools you went to and your years there. Find a school by where it is, a year you were there and its name, even one that has closed.",
+            "Add a school you went to and your years there, and see who from your set is here.",
             Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
@@ -312,22 +313,31 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
         if (state.mine.isNotEmpty()) YourSchools(state.mine, state.circles)
 
         Panel {
-            PanelTitle(
-                if (state.mine.isNotEmpty()) "Find another school" else "Find your school",
-                "Choose where it is, then narrow it down with a year or its name.",
-            )
-            PlaceFields(viewModel.place, state.places, state.countries, required = false)
-            YearField(viewModel.year, { viewModel.year = it }, "A year you were there", placeholder = "2009", optional = true)
+            PanelTitle(if (state.mine.isNotEmpty()) "Find another school" else "Find your school")
+            // Its name and state find most schools; the rest is folded (ADR 0055).
             Field(
                 viewModel.name,
                 { if (it.length <= SCHOOL_NAME_MAX) viewModel.name = it },
-                "Name",
-                placeholder = "Adventist",
-                optional = true,
+                "Name of the school",
+                placeholder = "FGC Enugu",
                 onDone = { focus.clearFocus(); viewModel.search() },
             )
+            if (viewModel.place.inNigeria) StateField(viewModel.place, state.places, required = false)
+            Fold("Search by town, year or another country", viewModel.moreOpen, { viewModel.moreOpen = !viewModel.moreOpen }) {
+                CountryField(viewModel.place, state.countries)
+                if (viewModel.place.inNigeria) LgaField(viewModel.place, state.places)
+                TownField(viewModel.place)
+                YearField(viewModel.year, { viewModel.year = it }, "A year you were there", placeholder = "2009")
+            }
             FormError(viewModel.formError)
-            PrimaryButton("Search", { focus.clearFocus(); viewModel.search() }, busy = state.searching)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryButton("Search", { focus.clearFocus(); viewModel.search() }, busy = state.searching)
+                if (state.searched == null) TextAction("Add a school yourself", { app.navigator.push(Route.AddSchool()) })
+            }
         }
 
         Box(Modifier.bringIntoViewRequester(results)) {
@@ -343,14 +353,6 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
                 else -> Results(searched, state.results)
             }
         }
-
-        if (state.mine.isEmpty() && state.searched == null) {
-            Panel {
-                EmptyState(Icons.School, "No schools yet", "Find a school you went to above, or add it if it is not here, with your years there.") {
-                    SecondaryButton("Add a school", { app.navigator.push(Route.AddSchool()) })
-                }
-            }
-        }
     }
 }
 
@@ -359,7 +361,7 @@ private fun Results(searched: SchoolSearch, results: List<SchoolResult>) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     Panel {
-        PanelTitle(if (results.size == 1) "1 school found" else "${results.size} schools found")
+        PanelTitle(foundText(results.size), if (results.size >= SEARCH_LIMIT) FOUND_MORE else null)
         Rows(results) { school ->
             SchoolResultRow(school, searched.year, app.platform.countryNames) {
                 app.navigator.push(Route.School(school.slug, year = searched.year))

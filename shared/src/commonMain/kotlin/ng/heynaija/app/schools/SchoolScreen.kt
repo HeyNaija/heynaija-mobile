@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.ApiException
+import ng.heynaija.app.api.CIRCLE_SET
 import ng.heynaija.app.api.Circle
 import ng.heynaija.app.api.FINDABLE_ONLY_ME
 import ng.heynaija.app.api.FINDABLE_YEARS
@@ -92,7 +94,7 @@ data class SchoolScreenState(
     val failed: Boolean = false,
     val closed: String? = null,
     val missing: Boolean = false,
-    /** Just added from Add a school: the page says so. */
+    /** Just added, here or from Add a school: the page opens on what that gave them (ADR 0055). */
     val added: Boolean = false,
     /** "I don't know this person" was just used on them: the page offers Undo. */
     val justHid: String? = null,
@@ -104,10 +106,7 @@ data class SchoolScreenState(
     /** A show, an undo or "Let my years find me" is on its way. */
     val working: Boolean = false,
     val saving: Boolean = false,
-    /** "Added to your schools." or "Saved." after the entry form. */
-    val saved: String? = null,
     val entryError: String? = null,
-    val removing: Boolean = false,
     /** What another screen left to say here: a report sent, or back from a merge. */
     val note: String? = null,
     /** "This isn't my school" is on its way, or the API's words when it refused. */
@@ -121,11 +120,11 @@ const val MOVED_BACK_TEXT = "You are back at this school, with your years and ch
 /** Said on the school's page after Report this school. */
 const val REPORTED_TEXT = "Your report went to site moderators. Nobody at the school is told who sent it."
 
-class SchoolViewModel(private val app: AppState, private val slug: String, private val year: Int?, added: Boolean) : ViewModel() {
+class SchoolViewModel(private val app: AppState, private val slug: String, private val year: Int?, added: Boolean, private val typed: SchoolEntry? = null) : ViewModel() {
     private val _state = MutableStateFlow(SchoolScreenState(added = added, note = app.schoolChanges.takeNote(NoteAt.school(slug))?.text))
     val state: StateFlow<SchoolScreenState> = _state.asStateFlow()
 
-    /** Your years here, and who can find you: the entry form, kept here so it stays as typed. */
+    /** "Were you here?": the entry form of a school that is not theirs yet, kept here so it stays as typed. */
     val years = YearsForm()
     private var filled = false
 
@@ -152,10 +151,10 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
     fun shown() {
         joined?.let { merged ->
             joined = null
-            app.navigator.replace(Route.School(merged, year))
+            app.navigator.replace(Route.School(merged, year, typed = typed))
             return
         }
-        app.schoolChanges.takeNote(NoteAt.school(slug))?.let { note -> _state.update { it.copy(note = note.text) } }
+        app.schoolChanges.takeNote(NoteAt.school(slug))?.let { note -> _state.update { it.copy(note = note.text, added = false) } }
         if (stale && _state.value.loaded) {
             stale = false
             refreshSoon()
@@ -180,12 +179,12 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
     }
 
     /** The school, your lists or counts, all again. It throws if that fails, and what is shown stays. */
-    suspend fun fetch(refill: Boolean = false) {
+    suspend fun fetch() {
         val school = app.api.school(slug)
         // Merged into another school (ADR 0052): its address leads to the one it joined.
         val merged = school.mergedInto
         if (merged != null && merged != slug) {
-            if (onPage) app.navigator.replace(Route.School(merged, year)) else joined = merged
+            if (onPage) app.navigator.replace(Route.School(merged, year, typed = typed)) else joined = merged
             return
         }
         val mine = school.mine
@@ -201,8 +200,8 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
                 .awaitAll()
             Triple(lists, counts.await(), circles.await())
         }
-        if (!filled || refill) {
-            if (mine != null) years.fill(mine) else if (year != null && years.endYear.isEmpty()) years.endYear = year.toString()
+        if (!filled) {
+            if (mine == null) years.startFrom(typed, year)
             filled = true
         }
         _state.update { it.copy(school = school, lists = lists, counts = counts, circles = circles, loaded = true, failed = false) }
@@ -306,49 +305,45 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
                 // Who is who is left out, so it stays as it is.
                 app.api.setSchoolEntry(slug, mine.copy(findable = FINDABLE_YEARS, knownAs = null, classOrCourse = null))
                 app.schoolChanges.changed(from = this@SchoolViewModel)
-                _state.update { it.copy(found = true, saved = null) }
-                fetch(refill = true)
+                _state.update { it.copy(found = true, added = false) }
+                fetch()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                app.say(saveWords(e))
+                app.say(entrySaveWords(e))
             } finally {
                 _state.update { it.copy(working = false) }
             }
         }
     }
 
-    /** The entry form: adds the school to yours, or saves your years and choices here. */
-    fun save() {
+    /**
+     * The entry form: adds the school to theirs. The page then starts again from the top
+     * with what that gave them, and the form is gone.
+     */
+    fun add() {
         if (_state.value.saving) return
-        val entry = years.entry(whoIsWho = true)
+        val school = _state.value.school ?: return
+        val entry = years.entryFor(school)
         if (entry == null) {
-            _state.update { it.copy(entryError = years.setProblem() ?: years.otherSetProblem() ?: YEARS_NEEDED, saved = null) }
+            _state.update { it.copy(entryError = years.problem()) }
             return
         }
-        // The place chosen must be one of this school's.
-        val places = _state.value.school?.places.orEmpty()
-        val sent = if (entry.siteId != null && places.none { it.id == entry.siteId }) entry.copy(siteId = null) else entry
-        _state.update { it.copy(saving = true, entryError = null, saved = null) }
+        _state.update { it.copy(saving = true, entryError = null) }
         viewModelScope.launch {
             try {
-                val added = app.api.setSchoolEntry(slug, sent)
+                app.api.setSchoolEntry(slug, entry)
                 app.schoolChanges.changed(from = this@SchoolViewModel)
-                _state.update { it.copy(saving = false, saved = if (added) "Added to your schools." else "Saved.", found = false) }
-                runCatching { fetch(refill = true) }
+                app.navigator.closeUnder { it is Route.AddSchool }
+                // If the page can't be read again just now, it still shows as theirs: it is.
+                runCatching { fetch() }.onFailure { _state.update { s -> s.copy(school = s.school?.copy(mine = entry)) } }
+                _state.update { it.copy(saving = false, added = true, found = false, note = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(saving = false, entryError = saveWords(e)) }
+                _state.update { it.copy(saving = false, entryError = entrySaveWords(e)) }
             }
         }
-    }
-
-    private fun saveWords(e: Exception): String = when {
-        schoolsClosed(e) -> closedWords(e)
-        e is ApiException && e.status >= 500 -> "Could not save it. Try again in a moment."
-        e is ApiException -> refusalWords(e, "Could not save it. Check your years.")
-        else -> "Could not save it. Check your connection and try again."
     }
 
     /**
@@ -372,31 +367,12 @@ class SchoolViewModel(private val app: AppState, private val slug: String, priva
     }
 
     fun dismissNote() = _state.update { it.copy(note = null) }
-
-    /** Takes it off your list; the school stays for everyone else. Find your set says so. */
-    fun remove() {
-        if (_state.value.removing) return
-        _state.update { it.copy(removing = true) }
-        viewModelScope.launch {
-            try {
-                app.api.removeSchool(slug)
-                app.schoolChanges.changed(note = "Removed from your schools.", from = this@SchoolViewModel)
-                val navigator = app.navigator
-                if (navigator.stack.any { it.route == Route.Schools }) navigator.returnTo(Route.Schools) else navigator.replace(Route.Schools)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(removing = false) }
-                app.say(reasonOf(e) ?: "Could not remove it. Check your connection and try again.")
-            }
-        }
-    }
 }
 
 @Composable
 fun SchoolScreen(route: Route.School) {
     val app = LocalApp.current
-    val viewModel = viewModel(key = "school-${route.slug}") { SchoolViewModel(app, route.slug, route.year, route.added) }
+    val viewModel = viewModel(key = "school-${route.slug}") { SchoolViewModel(app, route.slug, route.year, route.added, route.typed) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.shown() }
     val school = state.school
@@ -420,6 +396,8 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
     // A note left by another screen (a report sent, a change made) sits at the top: bring it into view.
     val scroll = rememberScrollState()
     LaunchedEffect(state.note) { if (state.note != null) scroll.animateScrollTo(0) }
+    // Just added: the form is gone, so the page starts again from the top.
+    LaunchedEffect(state.added) { if (state.added) scroll.scrollTo(0) }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
@@ -433,24 +411,27 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
             if (where.isNotEmpty()) Text(where.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
         }
 
-        if (state.added && school.mine != null) {
-            Note("Added to your schools. Others from your years will find it here under this name and place.")
-        }
-        state.note?.takeIf { it != MOVED_BACK_TEXT || school.mine != null }?.let { Note(it) }
+        val mine = school.mine
+        if (state.added && mine != null) Welcome(mine, state.circles)
+        state.note?.takeIf { it != MOVED_BACK_TEXT || mine != null }?.let { Note(it) }
 
-        school.mine?.mergedFrom?.let { from -> MovedHere(from.name, state, viewModel) }
-
-        school.mine?.let { mine -> CirclesHere(state.circles, onlyMe = mine.findable == FINDABLE_ONLY_ME) }
-
-        school.mine?.let { mine -> PeopleHere(school, mine, state, viewModel) }
-
-        Panel {
-            PanelTitle(
-                if (school.mine != null) "Your years here" else "Were you here?",
-                if (school.mine != null) "Change your years or who can find you here. Your years can change 3 times a month at each school."
-                else "Add it to your schools with your years, so people from your set can find you.",
-            )
-            EntryForm(school, state, viewModel)
+        if (mine != null) {
+            mine.mergedFrom?.let { from -> MovedHere(from.name, state, viewModel) }
+            YourYears(school.slug, mine)
+            CirclesHere(state.circles, onlyMe = mine.findable == FINDABLE_ONLY_ME)
+            PeopleHere(school, mine, state, viewModel)
+        } else {
+            val focus = LocalFocusManager.current
+            Panel {
+                PanelTitle(
+                    "Were you here?",
+                    if (school.people == People.None) "Nobody has added it yet. Add your years, and others from your set will find you here."
+                    else "${peopleText(school.people)} added it. Add your years to see who from your set is here.",
+                )
+                EntryFields(school, viewModel.years)
+                PrimaryButton(if (state.saving) "Adding…" else "Add to my schools", { focus.clearFocus(); viewModel.add() }, busy = state.saving)
+                FormError(state.entryError)
+            }
         }
 
         MembersHere(school)
@@ -519,52 +500,49 @@ private fun PeopleHere(school: SchoolPage, mine: SchoolEntry, state: SchoolScree
     }
 }
 
-/**
- * Your years at the school: "Add to my schools" when it is not one of yours, or your
- * years and who can find you there when it is, with Remove. A school with more than
- * one place asks which one you went to.
- */
+/** Just added: the member's set, how many are in its circle, and the way in (ADR 0055). Read out as it appears. */
 @Composable
-private fun EntryForm(school: SchoolPage, state: SchoolScreenState, viewModel: SchoolViewModel) {
+private fun Welcome(entry: SchoolEntry, circles: List<Circle>) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
-    val focus = LocalFocusManager.current
-    var confirming by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (school.places.size > 1) {
-            PickerField(
-                "Where you went",
-                viewModel.years.siteId,
-                school.places.map { place -> place.id to listOfNotNull(placeText(place, app.platform.countryNames), spanText(place.fromYear, place.toYear)).joinToString(" · ") },
-                { viewModel.years.siteId = it },
-                placeholder = "Not sure",
-                none = "Not sure",
-            )
+    // Their set's circle first (circlesAt), the one for all years when they have no set.
+    val circle = circles.firstOrNull { it.joined }
+    val set = circle?.kind == CIRCLE_SET
+    val (title, detail) = welcomeText(entry, circle?.let { it.members - 1 }, set)
+    Panel {
+        Column(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            Text(detail, style = MaterialTheme.typography.bodyLarge, color = colors.muted)
         }
-        YearsFields(viewModel.years, school.kind, whoIsWho = true)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            PrimaryButton(
-                if (state.saving) "Saving…" else if (school.mine != null) "Save" else "Add to my schools",
-                { focus.clearFocus(); viewModel.save() },
-                busy = state.saving,
-            )
-            state.saved?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
-        }
-        FormError(state.entryError)
-        if (school.mine != null) {
-            HorizontalDivider(color = colors.line)
-            Hint("Removing it takes it off your list only. The school stays for everyone else.")
-            TextAction(if (state.removing) "Removing…" else "Remove from my schools", { if (!state.removing) confirming = true }, danger = true)
+        if (circle != null) {
+            PrimaryButton(if (set) "Open your set’s circle" else "Open the circle", { app.navigator.push(Route.Circle(circle.id)) }, Modifier.fillMaxWidth())
         }
     }
-    if (confirming) {
-        Confirm(
-            title = "Remove this school?",
-            text = "Removing it takes it off your list only. The school stays for everyone else.",
-            action = "Remove",
-            onConfirm = { confirming = false; viewModel.remove() },
-            onDismiss = { confirming = false },
-        )
+}
+
+/** Their years at the school in a line, who can find them, and Change, which opens their own screen. */
+@Composable
+private fun YourYears(slug: String, entry: SchoolEntry) {
+    val navigator = LocalApp.current.navigator
+    val colors = HeyNaija.colors
+    val known = whoIsWhoText(entry.knownAs, entry.classOrCourse)
+    Panel {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Your years here", Modifier.semantics { heading() }, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                Text(listOfNotNull(yearsText(entry), setsText(entry)).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                Text(findableText(entry.findable), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                if (known != null) Text("At school: $known", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                // What people recognise them by, asked once anyone can see them.
+                else if (entry.findable != FINDABLE_ONLY_ME) {
+                    TextAction("Add the name you went by", { navigator.push(Route.SchoolYears(slug, known = true)) })
+                }
+            }
+            SecondaryButton("Change", { navigator.push(Route.SchoolYears(slug)) }, Modifier.semantics { contentDescription = "Change your years here" })
+        }
     }
 }
 

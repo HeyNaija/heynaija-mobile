@@ -14,14 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.abs
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import ng.heynaija.app.Account
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.gists.ComingUp
@@ -64,11 +61,12 @@ import ng.heynaija.app.resources.Res
 import ng.heynaija.app.resources.heynaija_wordmark
 import ng.heynaija.app.resources.heynaija_wordmark_dark
 import ng.heynaija.app.theme.HeyNaija
-import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.Icons
+import ng.heynaija.app.ui.PostButton
 import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.SecondaryButton
+import ng.heynaija.app.ui.postButtonRoom
 import org.jetbrains.compose.resources.painterResource
 
 /** The home feeds, in the web's order (apps/web/lib/home-feed.ts). Following is for members. */
@@ -167,7 +165,7 @@ fun HomeScreen() {
                             Feed.Following -> "Follow people and join communities, and their posts show here."
                             else -> "Nothing has been posted yet."
                         },
-                        bottomPadding = 72.dp,
+                        bottomPadding = postButtonRoom(),
                         onRefresh = refreshGists,
                     ) {
                         if (!member) item(key = "visitor") { VisitorCard() }
@@ -178,13 +176,7 @@ fun HomeScreen() {
             }
         }
         if (member) {
-            FloatingActionButton(
-                onClick = { app.navigator.push(Route.Compose()) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                containerColor = HeyNaija.colors.accent,
-                contentColor = HeyNaija.colors.accentInk,
-                shape = Radii.card,
-            ) { Icon(Icons.Pen, "New post", Modifier.size(22.dp)) }
+            PostButton("New post") { app.navigator.push(Route.Compose()) }
         }
     }
 }
