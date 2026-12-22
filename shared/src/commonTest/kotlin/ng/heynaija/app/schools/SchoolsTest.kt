@@ -28,7 +28,9 @@ class SchoolsTest {
         assertEquals("SS3B", whoIsWhoText(null, " SS3B "))
         assertEquals("Ada Nwosu", whoIsWhoText("Ada Nwosu", ""))
         assertNull(whoIsWhoText(" ", null))
+        assertEquals("Class or house", classOrCourseLabel("primary_school"))
         assertEquals("Class or house", classOrCourseLabel("secondary_school"))
+        assertEquals("For example, Primary 6A or Blue House.", classOrCourseHint("primary_school"))
         assertEquals("Course or department", classOrCourseLabel("university"))
 
         val form = YearsForm()
@@ -273,6 +275,9 @@ class SchoolsTest {
         assertEquals("Only me", findableLabel(FINDABLE_ONLY_ME))
         assertEquals("Anyone from this school", findableLabel(FINDABLE_SCHOOL))
         assertEquals("College of education", kindLabel("college_of_education"))
+        assertEquals("Nursery and primary school", kindLabel("primary_school"))
+        assertTrue(yearsHint("primary_school").endsWith("Add a nursery or primary school once you have finished there."))
+        assertEquals("The year you finished, or the year you expect to finish.", yearsHint("university"))
         assertEquals("School", kindLabel("something_new"))
     }
 
