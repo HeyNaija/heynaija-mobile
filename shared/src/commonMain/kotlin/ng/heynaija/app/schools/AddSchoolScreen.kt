@@ -205,7 +205,7 @@ private fun AddSchoolForm(state: AddSchoolState, viewModel: AddSchoolViewModel) 
                 viewModel.name,
                 { if (it.length <= SCHOOL_NAME_MAX) viewModel.name = it },
                 "Name",
-                placeholder = "Seventh-day Adventist Secondary School",
+                placeholder = nameExample(viewModel.kind),
                 hint = "Its full name, as it was when you were there. Short forms like SDA, GSS or FGC are fine.",
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
