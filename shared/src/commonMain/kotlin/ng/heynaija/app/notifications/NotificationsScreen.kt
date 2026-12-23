@@ -1,5 +1,6 @@
 package ng.heynaija.app.notifications
 
+import ng.heynaija.app.platform.LocalTabBarClearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -326,7 +327,7 @@ fun NotificationsScreen() {
                     LazyColumn(
                         state = list,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(ListGutter),
+                        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = ListGutter + LocalTabBarClearance.current),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (push.available && !push.on && !push.off && !push.offerDismissed) item(key = "push") { PushOffer(app) }

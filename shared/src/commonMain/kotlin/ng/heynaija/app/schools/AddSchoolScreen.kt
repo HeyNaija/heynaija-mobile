@@ -41,6 +41,7 @@ import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.SchoolPrefill
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Field
@@ -176,7 +177,7 @@ fun AddSchoolScreen(route: Route.AddSchool) {
                 // The matches, or an error, replace what was in view: start from the top of them.
                 LaunchedEffect(state.matches) { if (state.matches != null) scroll.scrollTo(0) }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
                     verticalArrangement = Arrangement.spacedBy(ListGutter),
                 ) {
                     Text(

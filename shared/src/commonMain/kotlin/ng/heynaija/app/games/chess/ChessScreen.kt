@@ -70,6 +70,7 @@ import ng.heynaija.app.games.LeaderboardPanel
 import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Avatar
@@ -291,7 +292,7 @@ fun ChessScreen(opponent: String?, startTab: String = "play") {
 private fun ChessPage(overview: ChessOverview, state: ChessState, viewModel: ChessViewModel, opponent: String?) {
     val colors = HeyNaija.colors
     val linked = overview.account != null
-    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
         item {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 GameMark("chess", 40)

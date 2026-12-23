@@ -50,6 +50,7 @@ import ng.heynaija.app.api.GameBoardRow
 import ng.heynaija.app.api.GameManifest
 import ng.heynaija.app.api.GameScoring
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -244,7 +245,7 @@ fun GamesHomeScreen() {
             !state.loaded && state.failed -> Problem("Games could not be loaded. Check your connection and try again.", viewModel::load)
             !state.loaded -> Loading()
             else -> PullToRefresh(viewModel::reload) {
-                LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = ListGutter + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                     item {
                         Text(
                             "Play, climb the leaderboards and take part in competitions. Every game adds to your Game Score.",
@@ -378,7 +379,7 @@ fun ScoringScreen() {
             state.off -> Problem(GAMES_OFF, null)
             rules == null && state.failed -> Problem("This page could not be loaded. Check your connection and try again.", viewModel::load)
             rules == null -> Loading()
-            else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)) {
+            else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp + LocalTabBarClearance.current)) {
                 item {
                     Paragraph("Your Game Score is the XP you earn across every game, season by season. These are all the rules, the same for everyone.")
                 }

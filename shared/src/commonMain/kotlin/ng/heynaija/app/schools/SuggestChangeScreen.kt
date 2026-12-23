@@ -42,6 +42,7 @@ import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SiteInput
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.CountryNames
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Field
@@ -326,7 +327,7 @@ private fun SuggestChange(school: SchoolPage, state: SuggestChangeState, viewMod
     val app = LocalApp.current
     val colors = HeyNaija.colors
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

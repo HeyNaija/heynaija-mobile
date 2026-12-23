@@ -54,6 +54,7 @@ import ng.heynaija.app.api.SchoolChange
 import ng.heynaija.app.api.SchoolHistory
 import ng.heynaija.app.api.SchoolPage
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Card
@@ -302,7 +303,7 @@ private fun HistoryList(history: SchoolHistory, state: SchoolHistoryState, viewM
         LazyColumn(
             state = scroll,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             item(key = "intro") {

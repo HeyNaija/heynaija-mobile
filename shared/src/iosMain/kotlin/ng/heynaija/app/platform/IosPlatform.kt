@@ -64,7 +64,7 @@ import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 import platform.posix.memcpy
 
-fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKeeper?, ageRange: AppleAgeRange?) = Platform(
+fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKeeper?, ageRange: AppleAgeRange?, tabBar: NativeTabBar?) = Platform(
     secure = KeychainStore("ng.heynaija.app"),
     settings = DefaultsStore(),
     debug = debug,
@@ -73,6 +73,7 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     push = ApnsPushDevice(KeychainStore("ng.heynaija.app.shared", accessGroup = APP_GROUP)),
     ageSignals = ageRange?.let(::DeclaredAgeSignals),
     browser = SafariBrowser,
+    tabBar = tabBar,
 )
 
 actual fun ComponentRegistry.Builder.configurePlatformDecoders() {

@@ -34,6 +34,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.ChessTeam
 import ng.heynaija.app.games.competitionSection
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Card
@@ -82,7 +83,7 @@ fun ChessTeamScreen(slug: String) {
                 val view = l.team
                 // A pull reads the team and its tournaments again.
                 PullToRefresh({ load = TeamLoad.Loaded(app.api.chessTeam(slug)) }) {
-                    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                         item {
                             Card {
                                 Column(Modifier.padding(16.dp)) {

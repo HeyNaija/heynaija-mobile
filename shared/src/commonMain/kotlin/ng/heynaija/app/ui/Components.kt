@@ -292,6 +292,9 @@ fun MenuRow(
     }
 }
 
+/** A count as a badge shows it: "99+" past 99. */
+fun countText(count: Int): String = if (count > 99) "99+" else "$count"
+
 /** A small round count, as on the Notifications tab. */
 @Composable
 fun CountBadge(count: Int, modifier: Modifier = Modifier) {
@@ -300,7 +303,7 @@ fun CountBadge(count: Int, modifier: Modifier = Modifier) {
         modifier.defaultMinSize(minWidth = 16.dp, minHeight = 16.dp).clip(CircleShape).background(colors.accent).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 99) "99+" else "$count", style = MaterialTheme.typography.labelMedium.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize * 0.85f), color = colors.accentInk)
+        Text(countText(count), style = MaterialTheme.typography.labelMedium.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize * 0.85f), color = colors.accentInk)
     }
 }
 

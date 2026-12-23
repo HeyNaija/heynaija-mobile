@@ -43,6 +43,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Circle
 import ng.heynaija.app.api.CircleRefusal
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.schools.EmptyState
 import ng.heynaija.app.schools.FIND_YOUR_SET_NOT_OPEN
@@ -201,7 +202,7 @@ private fun CircleLists(circles: SortedCircles, state: CirclesState, viewModel: 
     LazyColumn(
         state = viewModel.scroll,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         item(key = "intro") {

@@ -1,5 +1,6 @@
 package ng.heynaija.app.search
 
+import ng.heynaija.app.platform.LocalTabBarClearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -198,7 +199,7 @@ fun SearchScreen() {
         val shimmerProgress = rememberShimmerProgress()
         CompositionLocalProvider(LocalShimmerProgress provides shimmerProgress) {
             PullToRefresh(viewModel::reload) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = ListGutter + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                     when {
                         state.searching && results == null -> items(3) { PostCardSkeleton() }
                         state.failed -> item { Empty("Search is not working right now. Try again in a moment.") }

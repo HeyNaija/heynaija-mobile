@@ -1,5 +1,6 @@
 package ng.heynaija.app.communities
 
+import ng.heynaija.app.platform.LocalTabBarClearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,7 +160,7 @@ fun CommunitiesScreen() {
             !state.loaded && state.failed -> Problem("Communities could not be loaded. Check your connection and try again.", viewModel::load)
             !state.loaded -> CommunitiesSkeletonList()
             else -> PullToRefresh(viewModel::reload) {
-                LazyColumn(contentPadding = PaddingValues(ListGutter), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = ListGutter + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                     item {
                         Text(
                             "Places for a city, a subject or a shared interest. Join the ones you care about and their posts come to your Following feed.",

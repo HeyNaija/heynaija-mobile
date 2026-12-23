@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -84,12 +85,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
-import ng.heynaija.app.TabRise
 import ng.heynaija.app.api.GistView
 import ng.heynaija.app.api.Person
 import ng.heynaija.app.nav.ComposeDraft
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.platform.KeepScreenOn
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.platform.rememberMicrophonePermission
 import ng.heynaija.app.platform.rememberShare
 import ng.heynaija.app.posts.ListGutter
@@ -179,7 +180,7 @@ private fun Room(view: GistView, state: GistState, room: GistRoom, modifier: Mod
 
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + if (state.polling) 0.dp else LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         item(key = "head") {
@@ -407,7 +408,7 @@ private fun ScheduledGist(view: GistView, state: GistState, room: GistRoom, modi
     val now = rememberNow()
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         item(key = "head") {
@@ -677,24 +678,23 @@ private fun PersonRow(p: Person, detail: String?, action: (@Composable () -> Uni
 
 // ---- the member's own controls --------------------------------------------------------
 
-/**
- * The bar under the room: the microphone or a request to speak, and Leave. A card
- * like [GistBar], standing clear of the curve the selected tab raises above the tab
- * bar: flat on the bar, that curve covered one end of it (Home's, the microphone).
- */
+/** The bar under the room: the microphone or a request to speak, and Leave. Shaped like [GistBar], above the tab bar. */
 @Composable
 private fun Controls(view: GistView, state: GistState, room: GistRoom) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val controls = controlsFor(view, app.me?.mayTakeStage == true)
     val askMic = rememberMicrophonePermission { granted -> if (granted) room.setMic(true) else room.micDenied() }
+    val shape = overTabBarShape()
+    // Round buttons in a capsule, as Apple's own are.
+    val buttons = if (shape == CircleShape) CircleShape else Radii.control
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = TabRise + 6.dp)
-            .clip(Radii.card)
+            .overTabBar(shape, bottom = 6.dp + LocalTabBarClearance.current)
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.lineStrong, Radii.card)
+            .border(1.dp, colors.lineStrong, shape)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -708,9 +708,10 @@ private fun Controls(view: GistView, state: GistState, room: GistRoom) {
                 primary = state.micOn,
                 enabled = !state.micBusy && state.phase == Phase.Live,
                 modifier = Modifier.weight(1f),
+                shape = buttons,
             )
-            controls.request -> GistButton("Request to speak", { room.requestToSpeak(true) }, icon = Icons.Hand, primary = true, modifier = Modifier.weight(1f))
-            controls.cancelRequest -> GistButton("Cancel request", { room.requestToSpeak(false) }, modifier = Modifier.weight(1f))
+            controls.request -> GistButton("Request to speak", { room.requestToSpeak(true) }, icon = Icons.Hand, primary = true, modifier = Modifier.weight(1f), shape = buttons)
+            controls.cancelRequest -> GistButton("Cancel request", { room.requestToSpeak(false) }, modifier = Modifier.weight(1f), shape = buttons)
             controls.requestsClosed -> Text(
                 "The host is not taking requests to speak.",
                 Modifier.weight(1f),
@@ -723,7 +724,7 @@ private fun Controls(view: GistView, state: GistState, room: GistRoom) {
         GistButton("Leave", {
             room.leave()
             app.navigator.pop()
-        }, icon = Icons.Leave)
+        }, icon = Icons.Leave, shape = buttons)
     }
 }
 
@@ -1043,6 +1044,7 @@ private fun GistButton(
     enabled: Boolean = true,
     danger: Boolean = false,
     small: Boolean = false,
+    shape: Shape = Radii.control,
 ) {
     val colors = HeyNaija.colors
     val padding = if (small) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -1055,13 +1057,13 @@ private fun GistButton(
     }
     val height = Modifier.defaultMinSize(minHeight = if (small) 36.dp else 44.dp)
     if (primary) {
-        Button(onClick, modifier.then(height), enabled = enabled, shape = Radii.control, contentPadding = padding, content = content)
+        Button(onClick, modifier.then(height), enabled = enabled, shape = shape, contentPadding = padding, content = content)
     } else {
         OutlinedButton(
             onClick,
             modifier.then(height),
             enabled = enabled,
-            shape = Radii.control,
+            shape = shape,
             border = BorderStroke(1.dp, if (danger) colors.danger.copy(alpha = 0.35f) else colors.lineStrong),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) colors.danger else colors.ink),
             contentPadding = padding,

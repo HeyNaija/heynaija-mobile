@@ -73,6 +73,7 @@ import ng.heynaija.app.api.SchoolSearch
 import ng.heynaija.app.circles.circlesAt
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.SchoolPrefill
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -299,7 +300,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
     val scroll = rememberScrollState()
     LaunchedEffect(state.note) { if (state.note != null) scroll.animateScrollTo(0) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Text(

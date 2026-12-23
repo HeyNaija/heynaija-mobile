@@ -44,6 +44,7 @@ import ng.heynaija.app.api.SchoolPage
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.api.SchoolSearch
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -188,7 +189,7 @@ private fun SameSchool(school: SchoolPage, state: SameSchoolState, viewModel: Sa
     val results = remember { BringIntoViewRequester() }
     LaunchedEffect(state.answers) { if (state.answers > 0) results.bringIntoView() }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

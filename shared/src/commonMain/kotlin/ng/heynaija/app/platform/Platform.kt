@@ -44,6 +44,8 @@ class Platform(
     val browser: WebBrowser? = null,
     /** Countries' names from their codes, for schools abroad (Find your set). */
     val countryNames: CountryNames = systemCountryNames(),
+    /** The platform's own tab bar, drawn over the screens (iOS); null where Compose draws Material's (Android, tests). */
+    val tabBar: NativeTabBar? = null,
 )
 
 /**
