@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,6 +116,8 @@ data class FindYourSetState(
     val note: String? = null,
     /** Changes and merges at your schools waiting for your answer (ADR 0052), oldest first. */
     val questions: List<SchoolChange> = emptyList(),
+    /** Opened to find another school (Add another school, on Your circles): the search comes into view, once. */
+    val toSearch: Boolean = false,
     /** The change whose answer is on its way. */
     val answering: String? = null,
     /** The API's words when it refused an answer: the change, and the words. */
@@ -120,7 +125,7 @@ data class FindYourSetState(
 )
 
 class FindYourSetViewModel(private val app: AppState) : ViewModel() {
-    private val _state = MutableStateFlow(FindYourSetState(note = app.schoolChanges.takeNote()?.text))
+    private val _state = MutableStateFlow(FindYourSetState(note = app.schoolChanges.takeNote()?.text, toSearch = app.schoolChanges.takeToSearch()))
     val state: StateFlow<FindYourSetState> = _state.asStateFlow()
 
     // The search form, kept here so that it stays as it was on the back stack.
@@ -264,6 +269,9 @@ class FindYourSetViewModel(private val app: AppState) : ViewModel() {
     }
 
     fun dismissNote() = _state.update { it.copy(note = null) }
+
+    /** The search has been brought into view, so coming back to this screen leaves it where it was. */
+    fun atSearch() = _state.update { it.copy(toSearch = false) }
 }
 
 /** The Add a school form, filled in with the place and name searched for. */
@@ -298,6 +306,15 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
     // A note (a school removed, an answer saved) sits at the top: bring it into view.
     val scroll = rememberScrollState()
     LaunchedEffect(state.note) { if (state.note != null) scroll.animateScrollTo(0) }
+    // Opened to find another school: the search, which several schools of your own push off the screen.
+    var searchTop by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.toSearch, searchTop != null) {
+        val top = searchTop
+        if (state.toSearch && top != null) {
+            scroll.animateScrollTo(top)
+            viewModel.atSearch()
+        }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
@@ -312,7 +329,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
         if (state.questions.isNotEmpty()) Questions(state, viewModel)
         if (state.mine.isNotEmpty()) YourSchools(state.mine, state.circles)
 
-        Panel {
+        Panel(Modifier.onGloballyPositioned { searchTop = it.positionInParent().y.roundToInt() }) {
             PanelTitle(if (state.mine.isNotEmpty()) "Find another school" else "Find your school")
             // Its name and state find most schools; the rest is folded (ADR 0055).
             Field(
