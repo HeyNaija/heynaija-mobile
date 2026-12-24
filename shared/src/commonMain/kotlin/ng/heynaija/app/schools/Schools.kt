@@ -427,6 +427,16 @@ class SchoolChanges {
 
     /** The note left for the screen at [at], once. */
     fun takeNote(at: String = NoteAt.FIND_YOUR_SET): SchoolNote? = notes.remove(at)
+
+    private var toSearch = false
+
+    /** Find your set opens next at its search, under the member's schools: Add another school, on Your circles. */
+    fun openAtSearch() {
+        toSearch = true
+    }
+
+    /** Whether to open at the search, once. */
+    fun takeToSearch(): Boolean = toSearch.also { toSearch = false }
 }
 
 /** The most schools a search brings back (the API's limit). */

@@ -2,6 +2,7 @@ package ng.heynaija.app.circles
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import ng.heynaija.app.schools.FIND_YOUR_SET_NOT_OPEN
 import ng.heynaija.app.schools.Note
 import ng.heynaija.app.schools.Panel
 import ng.heynaija.app.schools.PanelTitle
+import ng.heynaija.app.schools.TextAction
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Icons
@@ -217,7 +219,14 @@ private fun CircleLists(circles: SortedCircles, state: CirclesState, viewModel: 
         item(key = "joined") {
             if (circles.joined.isNotEmpty()) {
                 Panel {
-                    PanelTitle("Circles you’re in")
+                    // Every circle comes from a school, so another school is how to get more (ADR 0055 in the web repository).
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1f)) { PanelTitle("Circles you’re in") }
+                        TextAction("Add another school", {
+                            app.schoolChanges.openAtSearch()
+                            app.navigator.push(Route.Schools)
+                        })
+                    }
                     Column {
                         circles.joined.forEachIndexed { i, circle ->
                             if (i > 0) HorizontalDivider(color = colors.line)
