@@ -3,6 +3,7 @@ name: The last Settings item clears the tab bar
 ---
 # Never tap "Sign out", "Delete your account" or a server choice on this screen.
 - launchApp
+- assertVisible: "Discover"   # our Home is up: "Search" also matches the launcher's search bar
 - tapOn: "Home"
 - tapOn: "Settings"
 - scrollUntilVisible:

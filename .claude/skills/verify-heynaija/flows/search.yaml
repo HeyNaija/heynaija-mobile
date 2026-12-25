@@ -2,6 +2,7 @@ appId: ng.heynaija.app
 name: Search takes a query and shows results
 ---
 - launchApp
+- assertVisible: "Discover"   # our Home is up: "Search" also matches the launcher's search bar
 - tapOn: "Search"
 - assertVisible: "Find people by name or handle.*"
 - tapOn:

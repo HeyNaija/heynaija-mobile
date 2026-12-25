@@ -3,6 +3,7 @@
 | Feature | Flow | Checked on |
 |---|---|---|
 | [Tabs](tabs.md) | `flows/tabs.yaml` | Android, iOS |
+| [Tab bar makes room while reading](tabs.md) | `flows/tab-bar-scroll.yaml` | Android, iOS |
 | [Gists sheet](gists.md) | `flows/gists.yaml` | Android, iOS |
 | [Search](search.md) | `flows/search.yaml` | Android, iOS |
 | [Settings, bottom clearance](settings.md) | `flows/settings-bottom.yaml` | Android, iOS |

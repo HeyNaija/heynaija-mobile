@@ -62,4 +62,18 @@ The one or two files that matter most, and any decision you'd like a second opin
 
 ## 4. Open it
 
-Get the author's go-ahead before you push or open the PR. Images are added by dragging them into the description on GitHub, so tell the author which file goes in which cell. Afterwards, read the saved description and check that every image shows and no cell is empty.
+Get the author's go-ahead before you push or open the PR.
+
+**Add the images with `gh` 2.99 or later** (`gh --version`). Put each one in its cell as `![alt text](./shot.png)`, with the path relative to the body file, then attach the same file:
+
+```bash
+gh pr edit <number> --body-file body.md --attach './shot.png#alt text'
+```
+
+`gh` uploads the file and swaps the reference for the uploaded link. Repeat `--attach` for each image. An attached file the body doesn't mention goes at the end of the description.
+
+This repo is public, so anyone can see an upload. Look at every image again before you attach it.
+
+With an older `gh`, or without write access, the author drags the images into the description on GitHub instead. Tell them which file goes in which cell.
+
+Afterwards, read the saved description and check that every image shows and no cell is empty.

@@ -2,6 +2,7 @@ appId: ng.heynaija.app
 name: Tabs switch, and each tab shows its screen
 ---
 - launchApp            # never clearState: it signs the user out
+- assertVisible: "Discover"   # our Home is up: "Search" also matches the launcher's search bar
 - tapOn: "Home"
 - assertVisible: "Discover"
 - takeScreenshot: tabs-home
