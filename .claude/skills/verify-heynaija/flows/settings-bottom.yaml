@@ -1,0 +1,14 @@
+appId: ng.heynaija.app
+name: The last Settings item clears the tab bar
+---
+# Never tap "Sign out", "Delete your account" or a server choice on this screen.
+- launchApp
+- tapOn: "Home"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: ".*Free software under the AGPL.*"
+    direction: DOWN
+- assertVisible: ".*Free software under the AGPL.*"
+- takeScreenshot: settings-bottom   # check by eye: the line sits above the tab bar, not under it
+- tapOn: "Back"          # iOS has no system back
+- assertVisible: "Discover"

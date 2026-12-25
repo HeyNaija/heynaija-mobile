@@ -1,0 +1,19 @@
+appId: ng.heynaija.app
+name: Tabs switch, and each tab shows its screen
+---
+- launchApp            # never clearState: it signs the user out
+- tapOn: "Home"
+- assertVisible: "Discover"
+- takeScreenshot: tabs-home
+- tapOn: "Search"
+- assertVisible: "Find people by name or handle.*"
+- takeScreenshot: tabs-search
+- tapOn: "Communities"
+- assertVisible: "Find your set"
+- takeScreenshot: tabs-communities
+- tapOn: "Notifications"
+- takeScreenshot: tabs-notifications
+- tapOn: "Profile"
+- takeScreenshot: tabs-profile
+- tapOn: "Home"
+- assertVisible: "Discover"

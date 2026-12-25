@@ -1,0 +1,13 @@
+appId: ng.heynaija.app
+name: Search takes a query and shows results
+---
+- launchApp
+- tapOn: "Search"
+- assertVisible: "Find people by name or handle.*"
+- tapOn:
+    text: "Search"
+    index: 0           # the search field; the tab is index 1
+- inputText: "naija"
+- hideKeyboard
+- takeScreenshot: search-results
+- assertNotVisible: "Find people by name or handle.*"
