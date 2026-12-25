@@ -27,11 +27,37 @@ The design says **which current behaviour changes on purpose**, or "none". Stage
 - Add tests in `shared/src/commonTest` for new logic.
 - Build only what the design covers. Anything else goes in another PR.
 
+**Write the least code that does the job well.** Understand the code you're changing first, then stop at the first of these that works:
+
+1. Leave it out, if the design doesn't need it.
+2. Reuse what's already in this repo. Search before you write a helper.
+3. Use Kotlin's standard library, Compose or the platform.
+4. Use a library the app already has. Ask before adding a new one.
+5. Write the shortest clear code that works.
+
+**Follow KISS, DRY and SOLID strictly.** Here they mean:
+
+- **KISS:** the simplest design that meets the need. If it takes a paragraph to explain, simplify it.
+- **DRY:** each rule, value and piece of state lives in one place. Change the shared code instead of copying it. Code that only looks alike, but changes for different reasons, stays separate.
+- **SOLID:**
+  - Each class or function has one job.
+  - Add a new case without editing unrelated ones.
+  - Every implementation keeps its interface's promises.
+  - Interfaces stay small.
+  - Shared code depends on interfaces for platform APIs, never on the platform itself.
+
+SOLID is not a reason to add layers. Add an interface when there's a second implementation, a platform API or a test that needs one.
+
+- No boilerplate: no interface without one of those reasons, no wrapper that only passes a call on, no setting nobody changes, nothing "for later".
+- Make it fast by default: give lazy list items stable keys, keep heavy work out of composables and off the main thread, and don't fetch or loop over the same data twice.
+- Add a cache or a cleverer algorithm only when a measurement shows it's needed. Between two equally short options, pick the faster.
+- Never cut input checks, error handling, security, accessibility or tests to save lines.
+
 **Done when** the build and test commands in the verify-heynaija skill pass.
 
 ## 3. Review
 
-Read the whole diff (`git diff main`, plus new files) as a reviewer would: bugs, missed cases, broken `AGENTS.md` rules, code nobody needs. Then run the blast-radius skill on it. Fix what you find and run the tests again.
+Read the whole diff (`git diff main`, plus new files) as a reviewer would: bugs, missed cases, broken `AGENTS.md` rules, slow code, and anything that could be deleted, reused or made shorter under the rules in stage 2, including KISS, DRY and SOLID. Then run the blast-radius skill on it. Fix what you find and run the tests again.
 
 **Done when** no confirmed problem is left, or the contributor has accepted it.
 

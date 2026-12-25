@@ -54,13 +54,14 @@ Use the Superpowers `systematic-debugging` skill. If it isn't installed, ask onc
 - Work on a branch, never on `main`.
 - Write a test that fails because of the bug, and watch it fail. If a test can't reach it, record the steps and a "before" screenshot.
 - Fix it where it first goes wrong. Search for other callers with the same problem.
+- Make it the smallest fix that removes the cause, following the code rules in stage 2 of `.claude/skills/build-feature/SKILL.md`, including KISS, DRY and SOLID.
 - Keep other clean-up out of the PR, and remove any logging you added.
 
 **Done when** that test passes, along with the build and test commands in the verify-heynaija skill.
 
 ## 5. Review
 
-Read the whole diff (`git diff main`, plus new files) as a reviewer would, then run the blast-radius skill on it. Fix what you find and run the tests again.
+Read the whole diff (`git diff main`, plus new files) as a reviewer would, including for slow code, broken KISS, DRY or SOLID rules, and anything that could be deleted or made shorter. Then run the blast-radius skill on it. Fix what you find and run the tests again.
 
 ## 6. Alpha test
 
