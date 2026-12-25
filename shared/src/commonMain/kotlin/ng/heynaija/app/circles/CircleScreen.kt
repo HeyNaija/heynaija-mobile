@@ -59,6 +59,7 @@ import ng.heynaija.app.api.CircleAnswer
 import ng.heynaija.app.api.CircleRefusal
 import ng.heynaija.app.api.FeedPage
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
@@ -432,7 +433,7 @@ private fun DoneNote(state: CircleScreenState, viewModel: CircleViewModel) {
 private fun Left(circle: Circle, state: CircleScreenState, viewModel: CircleViewModel) {
     PullToRefresh({ viewModel.refreshNow() }) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             Card { Box(Modifier.padding(16.dp)) { Title(circle) } }
@@ -447,7 +448,7 @@ private fun Left(circle: Circle, state: CircleScreenState, viewModel: CircleView
 private fun Refused(refusal: CircleRefusal, state: CircleScreenState, viewModel: CircleViewModel) {
     PullToRefresh({ viewModel.refreshNow() }) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             DoneNote(state, viewModel)

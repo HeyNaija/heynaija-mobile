@@ -1,10 +1,22 @@
 package ng.heynaija.app
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import ng.heynaija.app.platform.LocalTabBarClearance
+import ng.heynaija.app.platform.TabButton
+import ng.heynaija.app.platform.rememberScreenReader
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
+import ng.heynaija.app.nav.TabBarModel
+import ng.heynaija.app.nav.TabBarScroll
+import ng.heynaija.app.nav.tabBarModel
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -12,12 +24,9 @@ import ng.heynaija.app.nav.Layer
 import ng.heynaija.app.nav.Navigator
 import ng.heynaija.app.theme.Floating
 import ng.heynaija.app.ui.LayerSheet
+import ng.heynaija.app.ui.LocalTabBarShift
+import ng.heynaija.app.ui.rememberTabBarShift
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,58 +34,39 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -106,6 +96,9 @@ import ng.heynaija.app.games.trivia.TriviaScreen
 import ng.heynaija.app.games.chess.ChessScreen
 import ng.heynaija.app.games.chess.LichessReturn
 import ng.heynaija.app.gists.GistBar
+import ng.heynaija.app.gists.GistFace
+import ng.heynaija.app.gists.overTabBar
+import ng.heynaija.app.gists.overTabBarShape
 import ng.heynaija.app.gists.GistScreen
 import ng.heynaija.app.media.ImageViewer
 import ng.heynaija.app.media.VideoScreen
@@ -147,11 +140,8 @@ import ng.heynaija.app.settings.SettingsScreen
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.HeyNaijaTheme
 import ng.heynaija.app.thread.ThreadScreen
-import ng.heynaija.app.ui.CountBadge
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** The whole app, the same on Android and iOS. */
 @Composable
@@ -271,6 +261,28 @@ private fun Shell(app: AppState) {
         }
     }
 
+    // While the member reads down a page the bar makes room; another page or tab, or the open tab tapped, brings it back.
+    val density = LocalDensity.current
+    val scroll = remember(density) { TabBarScroll(with(density) { 24.dp.toPx() }) }
+    LaunchedEffect(scroll, page.id, navigator.tab, navigator.reselected) { scroll.expand() }
+    val tabs = tabBarModel(
+        page.route, navigator.tab, (account as? Account.SignedIn)?.me?.unreadNotifications ?: 0,
+        scrolled = scroll.minimised, screenReader = rememberScreenReader(),
+    )
+    val shift = rememberTabBarShift(tabs.minimised)
+    // iOS: Apple's tab bar, drawn by Swift over all of Compose, so it also hides under the
+    // layers and the reply sheet, which Compose draws over its own bar. The screens keep
+    // clear of it by its height while it belongs on them, hidden under a layer or not.
+    val native = app.platform.tabBar
+    var nativeHeight by remember { mutableStateOf(0.dp) }
+    if (native != null) {
+        LaunchedEffect(native, scroll) { native.bind(select = { navigator.select(Tab.entries[it]) }, height = { nativeHeight = it.dp }, expand = { scroll.expand() }) }
+        val model = tabs.copy(shown = tabs.shown && navigator.layers.isEmpty() && app.replying == null)
+        val tint = HeyNaija.colors.accentStrong.toArgb()
+        LaunchedEffect(model, tint) { native.update(model, tint) }
+    }
+    val clearance = if (native != null && tabs.shown) nativeHeight else 0.dp
+
     val holder = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -278,23 +290,31 @@ private fun Shell(app: AppState) {
             // Each screen keeps clear of the system bars itself; full-screen ones go edge to edge.
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbar) },
-            // No count while the list is on screen, which marks them read, as on the web.
             bottomBar = {
-                if (!page.route.fullScreen) Column {
-                    // The Gist the member is in, on every screen but its own. It stands clear of the curve the
-                    // selected tab raises above the tab bar.
-                    inGist?.takeIf { page.route != Route.Gist(it.id) }?.let { room ->
-                        GistBar(room, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = TabRise + 6.dp))
-                    }
-                    TabBar(app, if (page.route == Route.Notifications) 0 else (account as? Account.SignedIn)?.me?.unreadNotifications ?: 0)
+                // Minimised, it goes off the bottom but keeps its height here, so the lists' padding holds.
+                if (tabs.shown) Column(
+                    Modifier.graphicsLayer {
+                        translationY = size.height * shift.moved
+                        alpha = shift.alpha
+                    }.padding(bottom = clearance),
+                ) {
+                    // The Gist the member is in, on every screen but its own.
+                    val shape = overTabBarShape()
+                    inGist?.takeIf { page.route != Route.Gist(it.id) }?.let { room -> GistBar(room, Modifier.overTabBar(shape), shape) }
+                    if (native == null) MaterialTabBar(app, tabs)
                 }
             },
         ) { padding ->
+            // Every screen runs under the tab bar, and under the Gist bar over it, its list
+            // padded to clear both (LocalTabBarClearance).
+            val under = padding.calculateBottomPadding()
+            // Minimised, the post button stands level with iOS 26's tab button, or in the corner by itself.
+            val floor = if (native?.shrinks == true) (TabButton.EDGE + TabButton.SIZE / 2 - 44).dp
+            else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            shift.drop = (under - floor).coerceAtLeast(0.dp)
             AnimatedContent(
                 targetState = page,
-                // Consumed, so a screen's imePadding rests its form on the keyboard and not on the tab bar's height above it.
-                modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())
-                    .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding())),
+                modifier = Modifier.fillMaxSize().nestedScroll(scroll),
                 transitionSpec = {
                     // Deeper slides in from the right, back slides out to it, and switching tabs fades.
                     when (navigator.motion) {
@@ -308,9 +328,23 @@ private fun Shell(app: AppState) {
                 contentKey = { it.id },
             ) { entry ->
                 holder.SaveableStateProvider(entry.id) {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) { Screen(entry) }
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalTabBarClearance provides under, LocalTabBarShift provides shift) { Screen(entry) }
                 }
             }
+        }
+        // Minimised, the Gist bar is a button: over iOS 26's tab button, or in the corner level with the post button.
+        if (tabs.shown && shift.away) inGist?.let { room ->
+            val bottom = if (native?.shrinks == true) (TabButton.EDGE + TabButton.SIZE + 10).dp
+            else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 18.dp
+            GistFace(
+                room,
+                Modifier.align(Alignment.BottomStart).padding(start = TabButton.EDGE.dp, bottom = bottom).graphicsLayer {
+                    alpha = shift.progress.value
+                    val scale = lerp(0.6f, 1f, shift.moved)
+                    scaleX = scale
+                    scaleY = scale
+                },
+            )
         }
         Layers(navigator, holder)
     }
@@ -447,128 +481,44 @@ private fun Screen(entry: Entry) {
 }
 
 /**
- * The tabs: icons on a low bar, and the selected one raised into a bubble that
- * rides on a curve in the bar's top edge, with its name under it. The curve slides
- * from tab to tab. The bubble stands above the bar's own height, so the bar takes
- * no more room from the screen than its icons need.
+ * The tabs on Android: Material 3's short navigation bar, a pill behind the selected
+ * icon and every tab's name under its icon. Tapping the open tab goes back to its
+ * first screen ([Navigator.select]).
  */
 @Composable
-private fun TabBar(app: AppState, unread: Int) {
+private fun MaterialTabBar(app: AppState, model: TabBarModel) {
     val colors = HeyNaija.colors
-    val navigator = app.navigator
-    val selected = Tab.entries.indexOf(navigator.tab)
-    val at by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val slot = size.width / Tab.entries.size
-                val centre = slot * (at + 0.5f)
-                val rise = TabRise.toPx()
-                val half = TabCurveWidth.toPx() / 2
-                val edge = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(centre - half, 0f)
-                    cubicTo(centre - half * 0.45f, 0f, centre - half * 0.55f, -rise, centre, -rise)
-                    cubicTo(centre + half * 0.55f, -rise, centre + half * 0.45f, 0f, centre + half, 0f)
-                    lineTo(size.width, 0f)
-                }
-                val bar = Path().apply {
-                    addPath(edge)
-                    lineTo(size.width, size.height)
-                    lineTo(0f, size.height)
-                    close()
-                }
-                drawPath(bar, colors.surface)
-                drawPath(edge, colors.line, style = Stroke(1.dp.toPx()))
-            },
-    ) {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(TabBarHeight)) {
-            Tab.entries.forEachIndexed { i, tab ->
-                val (icon, label) = when (tab) {
-                    Tab.Home -> Icons.Home to "Home"
-                    Tab.Search -> Icons.Search to "Search"
-                    Tab.Communities -> Icons.People to "Communities"
-                    Tab.Notifications -> Icons.Bell to "Notifications"
-                    Tab.Me -> Icons.User to "Profile"
-                }
-                TabItem(icon, label, selected = i == selected, badge = if (tab == Tab.Notifications) unread else 0) { navigator.select(tab) }
-            }
-        }
-        // The curve and the selected tab's bubble rise above the bar's own height, over the screen. A
-        // touch there belongs to the bar, not to whatever the screen has under it: it lands here, and a
-        // tap on the bubble works as a tap on its tab.
-        Box(
-            Modifier
-                .layout { measurable, constraints ->
-                    val width = TabCurveWidth.roundToPx()
-                    val height = TabRise.roundToPx()
-                    val area = measurable.measure(Constraints.fixed(width, height))
-                    layout(width, height) {
-                        val centre = constraints.maxWidth / Tab.entries.size.toFloat() * (at + 0.5f)
-                        area.place((centre - width / 2f).roundToInt(), -height)
-                    }
-                }
-                .pointerInput(navigator) {
-                    detectTapGestures { tap ->
-                        if (abs(tap.x - size.width / 2f) <= TabBubble.toPx() / 2 + 8.dp.toPx()) navigator.select(navigator.tab)
+    val itemColors = ShortNavigationBarItemDefaults.colors(
+        selectedIconColor = colors.accentStrong,
+        selectedTextColor = colors.accentStrong,
+        selectedIndicatorColor = colors.accentSoft,
+        unselectedIconColor = colors.muted,
+        unselectedTextColor = colors.muted,
+    )
+    ShortNavigationBar(containerColor = colors.surface, contentColor = colors.muted) {
+        Tab.entries.forEachIndexed { i, tab ->
+            val (icon, label) = tabIconAndLabel(tab)
+            ShortNavigationBarItem(
+                selected = i == model.selected,
+                onClick = { app.navigator.select(tab) },
+                icon = {
+                    val badge = model.badge.takeIf { tab == Tab.Notifications }
+                    BadgedBox(badge = { if (badge != null) Badge(containerColor = colors.accent, contentColor = colors.accentInk) { Text(badge) } }) {
+                        Icon(icon, null, Modifier.size(24.dp))
                     }
                 },
-        )
+                label = { Text(label, maxLines = 1, softWrap = false) },
+                colors = itemColors,
+            )
+        }
     }
 }
 
-private val TabBarHeight = 56.dp
-/**
- * How far the curve under the selected tab rises above the bar, over the bottom of
- * the screen. Anything pinned to a screen's foot stands at least this high (GistBar,
- * a Gist's controls), or the selected tab covers part of it.
- */
-internal val TabRise = 27.dp
-private val TabCurveWidth = 120.dp
-private val TabBubble = 48.dp
-/** How far the selected tab's bubble rises: it stops short of the curve's top, leaving a margin above it. */
-private val TabLift = 24.dp
-
-@Composable
-private fun RowScope.TabItem(icon: ImageVector, label: String, selected: Boolean, badge: Int, onClick: () -> Unit) {
-    val colors = HeyNaija.colors
-    val lift by animateDpAsState(if (selected) -TabLift else 0.dp, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))
-    val bubble by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow))
-    val tint by animateColorAsState(if (selected) colors.accentStrong else colors.muted)
-    Box(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab, indication = null, interactionSource = null)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.offset(y = lift).size(TabBubble), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { scaleX = bubble; scaleY = bubble; alpha = bubble.coerceIn(0f, 1f) }
-                    .clip(CircleShape)
-                    .background(colors.accentSoft)
-                    .border(1.dp, colors.accent.copy(alpha = 0.18f), CircleShape),
-            )
-            Box {
-                Icon(icon, null, Modifier.size(24.dp), tint = tint)
-                if (badge > 0) CountBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp))
-            }
-        }
-        if (selected) {
-            Text(
-                label,
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).wrapContentWidth(unbounded = true),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accentStrong,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
+private fun tabIconAndLabel(tab: Tab): Pair<ImageVector, String> = when (tab) {
+    Tab.Home -> Icons.Home to "Home"
+    Tab.Search -> Icons.Search to "Search"
+    Tab.Communities -> Icons.People to "Communities"
+    Tab.Notifications -> Icons.Bell to "Notifications"
+    Tab.Me -> Icons.User to "Profile"
 }
 

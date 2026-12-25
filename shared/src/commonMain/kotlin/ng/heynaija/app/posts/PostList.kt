@@ -1,5 +1,6 @@
 package ng.heynaija.app.posts
 
+import ng.heynaija.app.platform.LocalTabBarClearance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ fun PostList(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = bottomPadding + 32.dp),
+            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = bottomPadding + 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             header()
