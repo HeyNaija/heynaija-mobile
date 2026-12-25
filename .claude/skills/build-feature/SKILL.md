@@ -24,8 +24,15 @@ The design says **which current behaviour changes on purpose**, or "none". Stage
 
 - Work on a branch, never on `main`.
 - Follow `AGENTS.md`. For a screen, list, form or copy, follow the heynaija-new-screen skill.
-- Add tests in `shared/src/commonTest` for new logic.
 - Build only what the design covers. Anything else goes in another PR.
+
+**Work test-first (TDD).** Use the Superpowers `test-driven-development` skill if it's installed. For each piece of behaviour:
+
+1. **Red:** write one small test in `shared/src/commonTest`. Run it and check it fails because the behaviour is missing, not because of a typo.
+2. **Green:** write the least code that passes it.
+3. **Tidy:** apply the rules below, with the tests still passing.
+
+Test what the code does, not how it does it. If you wrote logic before its test, take the logic out and start from the test. Layout, wording and calls into a platform's own API don't need a unit test: stage 4 checks those in the running app. Move any logic out of them so it can be tested.
 
 **Write the least code that does the job well.** Understand the code you're changing first, then stop at the first of these that works:
 
@@ -53,7 +60,7 @@ SOLID is not a reason to add layers. Add an interface when there's a second impl
 - Add a cache or a cleverer algorithm only when a measurement shows it's needed. Between two equally short options, pick the faster.
 - Never cut input checks, error handling, security, accessibility or tests to save lines.
 
-**Done when** the build and test commands in the verify-heynaija skill pass.
+**Done when** every new piece of logic has a test you saw fail first, and the build and test commands in the verify-heynaija skill pass.
 
 ## 3. Review
 
