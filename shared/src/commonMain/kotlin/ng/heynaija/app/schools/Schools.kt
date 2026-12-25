@@ -29,6 +29,7 @@ const val FIND_YOUR_SET_NOT_OPEN = "Find your set is not open to you yet."
 
 /** The kinds of school, in the web's order, with their names. */
 val SCHOOL_KINDS = listOf(
+    "primary_school" to "Nursery and primary school",
     "secondary_school" to "Secondary school",
     "university" to "University",
     "polytechnic" to "Polytechnic",
@@ -132,11 +133,34 @@ const val WHO_IS_WHO_HINT = "Both are optional. Only people who can find you her
 /** The API takes at most 60 characters in each. */
 const val WHO_IS_WHO_MAX = 60
 
-/** "Class or house" at a secondary school, "Course or department" anywhere else. */
-fun classOrCourseLabel(kind: String): String = if (kind == "secondary_school") "Class or house" else "Course or department"
+/** "Class or house" at a primary or secondary school, "Course or department" anywhere else. */
+fun classOrCourseLabel(kind: String): String =
+    if (kind == "primary_school" || kind == "secondary_school") "Class or house" else "Course or department"
 
-fun classOrCourseHint(kind: String): String =
-    if (kind == "secondary_school") "For example, SS3B or Blue House." else "For example, Mechanical Engineering."
+fun classOrCourseHint(kind: String): String = when (kind) {
+    "primary_school" -> "For example, Primary 6A or Blue House."
+    "secondary_school" -> "For example, SS3B or Blue House."
+    else -> "For example, Mechanical Engineering."
+}
+
+/** What the years fields say. A primary or secondary school is added once you have finished there (ADR 0050 and 0056 in the web repository). */
+fun yearsHint(kind: String): String {
+    val set = "Your set is usually the year you finished: \"2009 set\"."
+    return when (kind) {
+        "primary_school" -> "$set Add a nursery or primary school once you have finished there."
+        "secondary_school" -> "$set Add a secondary school once you have finished there."
+        else -> "The year you finished, or the year you expect to finish."
+    }
+}
+
+/** An example name for this kind of school, in the empty name field. */
+fun nameExample(kind: String): String = when (kind) {
+    "primary_school" -> "Seventh-day Adventist Primary School"
+    "university" -> "Obafemi Awolowo University"
+    "polytechnic" -> "Yaba College of Technology"
+    "college_of_education" -> "Federal College of Education, Zaria"
+    else -> "Seventh-day Adventist Secondary School"
+}
 
 /** "Ada Nwosu · SS3B": who someone was at a school, or null when they gave neither. */
 fun whoIsWhoText(knownAs: String?, classOrCourse: String?): String? =
@@ -403,6 +427,16 @@ class SchoolChanges {
 
     /** The note left for the screen at [at], once. */
     fun takeNote(at: String = NoteAt.FIND_YOUR_SET): SchoolNote? = notes.remove(at)
+
+    private var toSearch = false
+
+    /** Find your set opens next at its search, under the member's schools: Add another school, on Your circles. */
+    fun openAtSearch() {
+        toSearch = true
+    }
+
+    /** Whether to open at the search, once. */
+    fun takeToSearch(): Boolean = toSearch.also { toSearch = false }
 }
 
 /** The most schools a search brings back (the API's limit). */

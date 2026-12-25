@@ -572,7 +572,6 @@ fun Fold(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifier 
  */
 @Composable
 fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
-    val secondary = kind == "secondary_school"
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldLabel("Your years")
@@ -580,10 +579,7 @@ fun YearsFields(form: YearsForm, kind: String, whoIsWho: Boolean = false) {
                 YearField(form.startYear, { form.startYear = it }, "Started", Modifier.weight(1f), placeholder = "2003")
                 YearField(form.endYear, { form.endYear = it }, "Finished", Modifier.weight(1f), placeholder = "2009")
             }
-            Hint(
-                if (secondary) "Your set is usually the year you finished: \"2009 set\". Add a secondary school once you have finished there."
-                else "The year you finished, or the year you expect to finish.",
-            )
+            Hint(yearsHint(kind))
             Fold("Left early, repeated a class or in two sets?", form.moreOpen, { form.moreOpen = !form.moreOpen }) {
                 CheckChoice("I left before finishing", form.leftEarly) { form.leftEarly = it }
                 Field(

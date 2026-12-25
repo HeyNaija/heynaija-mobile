@@ -71,7 +71,7 @@ data class SchoolPlace(
 @Serializable
 data class SchoolResult(
     val slug: String,
-    /** 'secondary_school', 'university', 'polytechnic' or 'college_of_education'. */
+    /** 'primary_school', 'secondary_school', 'university', 'polytechnic' or 'college_of_education'. */
     val kind: String = "secondary_school",
     val name: String = "",
     val place: SchoolPlace? = null,

@@ -2,6 +2,8 @@ package ng.heynaija.app.schools
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import ng.heynaija.app.nav.Navigator
 import ng.heynaija.app.nav.Route
 
@@ -45,6 +47,16 @@ class SchoolYearsTest {
         navigator.push(Route.SchoolYears("sda"))
         leaveYears(navigator, "sda", YearsLeave.Removed)
         assertEquals(listOf(Route.Home, Route.Circles, Route.Schools), navigator.routes())
+    }
+
+    /** Add another school, on Your circles, opens Find your set at its search; opened any other way, it starts at the top. */
+    @Test
+    fun findYourSetOpensAtItsSearchOnce() {
+        val changes = SchoolChanges()
+        assertFalse(changes.takeToSearch())
+        changes.openAtSearch()
+        assertTrue(changes.takeToSearch())
+        assertFalse(changes.takeToSearch())
     }
 
     @Test
