@@ -23,4 +23,11 @@ class TabBarModelTest {
     @Test fun hiddenUnderLayers() = assertFalse(tabBarModel(Route.SignIn, Tab.Home, 0).shown)
 
     @Test fun shownOnOrdinaryScreens() = assertTrue(tabBarModel(Route.Search, Tab.Search, 0).shown)
+
+    @Test fun shrinksWhileReading() = assertTrue(tabBarModel(Route.Home, Tab.Home, 0, scrolled = true).minimised)
+
+    @Test fun staysForScreenReaders() = assertFalse(tabBarModel(Route.Home, Tab.Home, 0, scrolled = true, screenReader = true).minimised)
+
+    /** The room's controls are pinned over the bar. */
+    @Test fun staysInTheGistRoom() = assertFalse(tabBarModel(Route.Gist("g"), Tab.Home, 0, scrolled = true).minimised)
 }

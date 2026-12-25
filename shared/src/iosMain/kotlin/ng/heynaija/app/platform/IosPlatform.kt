@@ -44,7 +44,9 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.UIAccessibilityIsVoiceOverRunning
 import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
+import platform.UIKit.UIAccessibilityVoiceOverStatusDidChangeNotification
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -98,6 +100,19 @@ actual fun rememberReducedMotion(): Boolean {
         onDispose { center.removeObserver(observer) }
     }
     return reduced
+}
+
+@Composable
+actual fun rememberScreenReader(): Boolean {
+    var on by remember { mutableStateOf(UIAccessibilityIsVoiceOverRunning()) }
+    DisposableEffect(Unit) {
+        val center = NSNotificationCenter.defaultCenter
+        val observer = center.addObserverForName(UIAccessibilityVoiceOverStatusDidChangeNotification, null, NSOperationQueue.mainQueue) {
+            on = UIAccessibilityIsVoiceOverRunning()
+        }
+        onDispose { center.removeObserver(observer) }
+    }
+    return on
 }
 
 /** Compose sets every animation's time to 0 under Reduce Motion; the fade that replaces movement keeps its own. */

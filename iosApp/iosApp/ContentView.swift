@@ -19,11 +19,10 @@ struct ContentView: View {
         // Apple's tab bar over the screens (TabBar.swift). Like a UITabBarController's, it
         // runs to the screen's bottom edge and keeps its own items clear of the home
         // indicator, and stays there, under the keyboard, when the keyboard is up.
-        ZStack(alignment: .bottom) {
+        ZStack {
             ComposeView(tabBar: tabBar)
                 .ignoresSafeArea()
             TabBarView(tabBar: tabBar)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .ignoresSafeArea()
     }

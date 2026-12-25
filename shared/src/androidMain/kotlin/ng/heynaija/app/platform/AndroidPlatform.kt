@@ -1,5 +1,10 @@
 package ng.heynaija.app.platform
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import android.view.accessibility.AccessibilityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -64,6 +69,19 @@ actual fun rememberReducedMotion(): Boolean {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
+}
+
+@Composable
+actual fun rememberScreenReader(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager }
+    var on by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return on
 }
 
 /** "Remove animations" is none at all: the fade keeps the phone's speed, so it is instant. */

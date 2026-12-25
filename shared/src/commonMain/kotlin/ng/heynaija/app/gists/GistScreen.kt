@@ -993,7 +993,7 @@ private fun Badge(text: String, icon: ImageVector? = null, tone: BadgeTone = Bad
  * so it redraws the ring without composing the room again every frame.
  */
 @Composable
-private fun Modifier.speakingRing(color: androidx.compose.ui.graphics.Color): Modifier {
+internal fun Modifier.speakingRing(color: androidx.compose.ui.graphics.Color): Modifier {
     val pulse = rememberInfiniteTransition(label = "speaking").animateFloat(
         initialValue = 1f,
         targetValue = 0.45f,

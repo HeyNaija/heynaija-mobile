@@ -95,6 +95,10 @@ expect val supportsAnimatedWebp: Boolean
 @Composable
 expect fun rememberReducedMotion(): Boolean
 
+/** Whether a screen reader is reading the screen aloud: TalkBack, VoiceOver. */
+@Composable
+expect fun rememberScreenReader(): Boolean
+
 /**
  * Where a fade that stands in for movement runs ([rememberReducedMotion]). iOS asks
  * for fades in place of movement, but Compose there ends every animation at once

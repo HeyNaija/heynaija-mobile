@@ -6,9 +6,17 @@ import Shared
 /// from iOS 26 it is the floating Liquid Glass bar, before that the classic one.
 /// The shared code says what it shows (`TabBarModel`) and in which colour; this
 /// says which tab was tapped and how much of the screen's bottom the bar covers.
+///
+/// Minimised, from iOS 26 it shrinks to a round glass button showing the open tab, as
+/// Apple's own tab bars do. Theirs follow a UIScrollView by themselves; the shared
+/// screens have none, so this is told when. Before iOS 26 it slides off the bottom.
 final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
-    let bar = MeasuredTabBar()
+    let view = TabBarContainer()
+    private var bar: MeasuredTabBar { view.bar }
     private var select: ((KotlinInt) -> Void)?
+    private var minimised = false
+
+    var shrinks: Bool { view.button != nil }
 
     /// In Tab.entries' order: Home, Search, Communities, Notifications, Profile.
     private static let tabs: [(title: String, symbol: String)] = [
@@ -32,8 +40,9 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
         bar.delegate = self
     }
 
-    func bind(select: @escaping (KotlinInt) -> Void, height: @escaping (KotlinFloat) -> Void) {
+    func bind(select: @escaping (KotlinInt) -> Void, height: @escaping (KotlinFloat) -> Void, expand: @escaping () -> Void) {
         self.select = select
+        view.onExpand = expand
         bar.onHeight = { height(KotlinFloat(float: Float($0))) }
     }
 
@@ -42,7 +51,12 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
         if items.indices.contains(Int(model.selected)) { bar.selectedItem = items[Int(model.selected)] }
         items[3].badgeValue = model.badge
         bar.tintColor = UIColor(argb: tint)
-        bar.isHidden = !model.shown
+        view.button?.show(symbol: Self.tabs[Int(model.selected)].symbol + ".fill", tint: UIColor(argb: tint), dot: model.badge != nil)
+        view.isHidden = !model.shown
+        if model.minimised != minimised {
+            minimised = model.minimised
+            view.setMinimised(minimised)
+        }
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
@@ -50,15 +64,126 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
     }
 }
 
+/// The whole screen, clear and letting touches through, with the bar along its bottom
+/// and, from iOS 26, the button the bar shrinks to.
+final class TabBarContainer: UIView {
+    let bar = MeasuredTabBar()
+    let button: TabGlassButton?
+    var onExpand: (() -> Void)?
+
+    init() {
+        if #available(iOS 26.0, *) { button = TabGlassButton.make() } else { button = nil }
+        super.init(frame: .zero)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            // As tall as a UITabBarController's: 49 points, and the home indicator's room below.
+            bar.topAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -49),
+        ])
+        guard let button else { return }
+        let size = CGFloat(TabButton.shared.SIZE), edge = CGFloat(TabButton.shared.EDGE)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.alpha = 0
+        button.addAction(UIAction { [weak self] _ in self?.onExpand?() }, for: .touchUpInside)
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leftAnchor.constraint(equalTo: leftAnchor, constant: edge),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -edge),
+            button.widthAnchor.constraint(equalToConstant: size),
+            button.heightAnchor.constraint(equalToConstant: size),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    /// Only the bar or the button takes a touch; the rest goes to the screens underneath.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+
+    func setMinimised(_ minimised: Bool) {
+        let still = UIAccessibility.isReduceMotionEnabled
+        let changes = { [self] in
+            if let button {
+                bar.alpha = minimised ? 0 : 1
+                button.alpha = minimised ? 1 : 0
+                bar.transform = minimised && !still ? towards(button) : .identity
+                button.transform = minimised || still ? .identity : CGAffineTransform(scaleX: 0.6, y: 0.6)
+            } else if still {
+                bar.alpha = minimised ? 0 : 1
+            } else {
+                bar.transform = minimised ? CGAffineTransform(translationX: 0, y: bar.bounds.height) : .identity
+            }
+        }
+        // From wherever the last one had got to, if it is still running.
+        if still {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+        } else {
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+        }
+    }
+
+    /// The bar small, over the button.
+    private func towards(_ button: UIView) -> CGAffineTransform {
+        CGAffineTransform(translationX: button.center.x - bar.center.x, y: button.center.y - bar.center.y).scaledBy(x: 0.2, y: 0.6)
+    }
+}
+
+/// The minimised bar: the open tab's symbol on Apple's own round glass, with a dot
+/// when there are unread notifications. A tap brings the whole bar back.
+final class TabGlassButton: UIButton {
+    private let dot = UIView()
+
+    @available(iOS 26.0, *)
+    static func make() -> TabGlassButton {
+        let button = TabGlassButton(frame: .zero)
+        var glass = UIButton.Configuration.glass()
+        glass.cornerStyle = .capsule
+        button.configuration = glass
+        return button
+    }
+
+    private override init(frame: CGRect) {
+        super.init(frame: frame)
+        accessibilityLabel = "Show all tabs"
+        dot.backgroundColor = .systemRed
+        dot.layer.cornerRadius = 5
+        dot.isUserInteractionEnabled = false
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(dot)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 10),
+            dot.heightAnchor.constraint(equalToConstant: 10),
+            dot.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            dot.rightAnchor.constraint(equalTo: rightAnchor, constant: -10),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    func show(symbol: String, tint: UIColor, dot: Bool) {
+        // Search's magnifying glass has no filled form.
+        let image = UIImage(systemName: symbol) ?? UIImage(systemName: String(symbol.dropLast(".fill".count)))
+        // Coloured itself: glass picks its own colour for a symbol, whatever the button's is.
+        configuration?.image = image?.withTintColor(tint, renderingMode: .alwaysOriginal)
+        self.dot.isHidden = !dot
+    }
+}
+
 /// Tells how far up from the screen's bottom edge it reaches, home indicator included,
-/// whenever that changes, so the screens can keep clear of it.
+/// whenever that changes, so the screens can keep clear of it. Not while it is
+/// minimised: the screens keep the whole bar's room.
 final class MeasuredTabBar: UITabBar {
     var onHeight: ((CGFloat) -> Void)? { didSet { reported = nil; setNeedsLayout() } }
     private var reported: CGFloat?
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard let window else { return }
+        guard let window, transform.isIdentity else { return }
         let reach = window.bounds.height - convert(bounds, to: window).minY
         if reach != reported {
             reported = reach
@@ -67,13 +192,13 @@ final class MeasuredTabBar: UITabBar {
     }
 }
 
-/// The bar in SwiftUI, at the bottom of `ContentView`, over the Compose screens.
+/// The bar in SwiftUI, over the Compose screens in `ContentView`.
 struct TabBarView: UIViewRepresentable {
     let tabBar: UIKitTabBar
 
-    func makeUIView(context: Context) -> MeasuredTabBar { tabBar.bar }
+    func makeUIView(context: Context) -> TabBarContainer { tabBar.view }
 
-    func updateUIView(_ uiView: MeasuredTabBar, context: Context) {}
+    func updateUIView(_ uiView: TabBarContainer, context: Context) {}
 }
 
 private extension UITabBarItem {
