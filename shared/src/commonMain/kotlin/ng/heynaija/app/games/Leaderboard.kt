@@ -50,6 +50,7 @@ import ng.heynaija.app.api.CommunityRef
 import ng.heynaija.app.api.GameBoard
 import ng.heynaija.app.api.GameBoardRow
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Avatar
@@ -162,6 +163,7 @@ fun LeaderboardPanel(board: String, fixed: Boolean) {
     val viewModel = viewModel(key = if (fixed) "games-board-$start" else "games-board") { LeaderboardViewModel(app, start) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val choice = state.choice
+    WholeTabBarOn(choice)
     Column(Modifier.fillMaxSize()) {
         if (state.off) {
             Problem(GAMES_OFF, null)

@@ -70,6 +70,7 @@ import ng.heynaija.app.games.LeaderboardPanel
 import ng.heynaija.app.games.gamesGone
 import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
@@ -268,6 +269,7 @@ fun ChessScreen(opponent: String?, startTab: String = "play") {
     Column(Modifier.fillMaxSize()) {
         TopBar("Chess", onBack = { app.navigator.pop() })
         GameTabRow(tab) { tab = it }
+        WholeTabBarOn(tab)
         when (tab) {
             "leaderboard" -> LeaderboardPanel("chess", fixed = true)
             "competitions" -> CompetitionsList(

@@ -53,8 +53,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
@@ -122,6 +124,7 @@ import ng.heynaija.app.report.ReportScreen
 import ng.heynaija.app.circles.CirclePeopleScreen
 import ng.heynaija.app.circles.CircleScreen
 import ng.heynaija.app.circles.CirclesScreen
+import ng.heynaija.app.nav.LocalTabBarScroll
 import ng.heynaija.app.schools.AddSchoolScreen
 import ng.heynaija.app.schools.FindYourSetScreen
 import ng.heynaija.app.schools.SameSchoolScreen
@@ -211,7 +214,7 @@ private fun Root(app: AppState) {
                 Stage.Loading -> Loading()
                 Stage.BirthDate -> BirthDateScreen()
                 Stage.Welcome -> WelcomeScreen()
-                Stage.App -> Shell(app)
+                Stage.App -> Shell(app, open = stage == Stage.App)
             }
         }
     }
@@ -222,7 +225,7 @@ private enum class Stage { Loading, BirthDate, Welcome, App }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Shell(app: AppState) {
+private fun Shell(app: AppState, open: Boolean) {
     val navigator = app.navigator
     // The screen under any layers: pictures, videos and the sign-in sheet open over it.
     val page = navigator.page
@@ -277,9 +280,13 @@ private fun Shell(app: AppState) {
     var nativeHeight by remember { mutableStateOf(0.dp) }
     if (native != null) {
         LaunchedEffect(native, scroll) { native.bind(select = { navigator.select(Tab.entries[it]) }, height = { nativeHeight = it.dp }, expand = { scroll.expand() }) }
-        val model = tabs.copy(shown = tabs.shown && navigator.layers.isEmpty() && app.replying == null)
+        // Not once the welcome steps or the birth date take over: this is still here then, fading out.
+        val model = tabs.copy(shown = open && tabs.shown && navigator.layers.isEmpty() && app.replying == null)
         val tint = HeyNaija.colors.accentStrong.toArgb()
         LaunchedEffect(model, tint) { native.update(model, tint) }
+        // Nothing else hides it when the app goes at once, without a fade.
+        val last by rememberUpdatedState(model to tint)
+        DisposableEffect(native) { onDispose { native.update(last.first.copy(shown = false), last.second) } }
     }
     val clearance = if (native != null && tabs.shown) nativeHeight else 0.dp
 
@@ -328,7 +335,7 @@ private fun Shell(app: AppState) {
                 contentKey = { it.id },
             ) { entry ->
                 holder.SaveableStateProvider(entry.id) {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalTabBarClearance provides under, LocalTabBarShift provides shift) { Screen(entry) }
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalTabBarClearance provides under, LocalTabBarShift provides shift, LocalTabBarScroll provides scroll) { Screen(entry) }
                 }
             }
         }
@@ -481,40 +488,38 @@ private fun Screen(entry: Entry) {
 }
 
 /**
- * The tabs on Android: Material 3's short navigation bar, a pill behind the selected
- * icon and every tab's name under its icon. Tapping the open tab goes back to its
- * first screen ([Navigator.select]).
+ * The tabs on Android: Material 3's short navigation bar, icons alone with a pill
+ * behind the selected one. TalkBack reads each tab's name. Tapping the open tab goes
+ * back to its first screen ([Navigator.select]).
  */
 @Composable
 private fun MaterialTabBar(app: AppState, model: TabBarModel) {
     val colors = HeyNaija.colors
     val itemColors = ShortNavigationBarItemDefaults.colors(
         selectedIconColor = colors.accentStrong,
-        selectedTextColor = colors.accentStrong,
         selectedIndicatorColor = colors.accentSoft,
         unselectedIconColor = colors.muted,
-        unselectedTextColor = colors.muted,
     )
     ShortNavigationBar(containerColor = colors.surface, contentColor = colors.muted) {
         Tab.entries.forEachIndexed { i, tab ->
-            val (icon, label) = tabIconAndLabel(tab)
+            val (icon, name) = tabIconAndName(tab)
             ShortNavigationBarItem(
                 selected = i == model.selected,
                 onClick = { app.navigator.select(tab) },
                 icon = {
                     val badge = model.badge.takeIf { tab == Tab.Notifications }
                     BadgedBox(badge = { if (badge != null) Badge(containerColor = colors.accent, contentColor = colors.accentInk) { Text(badge) } }) {
-                        Icon(icon, null, Modifier.size(24.dp))
+                        Icon(icon, name, Modifier.size(24.dp))
                     }
                 },
-                label = { Text(label, maxLines = 1, softWrap = false) },
+                label = null,
                 colors = itemColors,
             )
         }
     }
 }
 
-private fun tabIconAndLabel(tab: Tab): Pair<ImageVector, String> = when (tab) {
+private fun tabIconAndName(tab: Tab): Pair<ImageVector, String> = when (tab) {
     Tab.Home -> Icons.Home to "Home"
     Tab.Search -> Icons.Search to "Search"
     Tab.Communities -> Icons.People to "Communities"

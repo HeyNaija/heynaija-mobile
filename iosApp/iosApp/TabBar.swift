@@ -18,8 +18,8 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
 
     var shrinks: Bool { view.button != nil }
 
-    /// In Tab.entries' order: Home, Search, Communities, Notifications, Profile.
-    private static let tabs: [(title: String, symbol: String)] = [
+    /// In Tab.entries' order. The bar shows the symbols alone; VoiceOver reads the names.
+    private static let tabs: [(name: String, symbol: String)] = [
         ("Home", "house"),
         ("Search", "magnifyingglass"),
         ("Communities", "person.2"),
@@ -30,14 +30,28 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
     override init() {
         super.init()
         bar.items = Self.tabs.enumerated().map { index, tab in
-            UITabBarItem(
-                title: tab.title,
-                image: UIImage(systemName: tab.symbol),
-                selectedImage: UIImage(systemName: tab.symbol + ".fill") ?? UIImage(systemName: tab.symbol)
-            ).tagged(index)
+            let item = UITabBarItem(
+                title: nil,
+                image: picture(tab.symbol),
+                selectedImage: picture(tab.symbol + ".fill") ?? picture(tab.symbol)
+            )
+            item.tag = index
+            item.accessibilityLabel = tab.name
+            return item
         }
         bar.selectedItem = bar.items?.first
         bar.delegate = self
+        // Until the shared code asks for it: loading, and the steps before the app, have no tabs.
+        view.isHidden = true
+    }
+
+    /// A tab's symbol. The flat bar before iOS 26 gets it as a plain picture, at the size it
+    /// draws symbols: it moves only pictures (`MeasuredTabBar.flat`).
+    private func picture(_ symbol: String) -> UIImage? {
+        guard !shrinks else { return UIImage(systemName: symbol) }
+        let size = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium, scale: .large)
+        guard let image = UIImage(systemName: symbol, withConfiguration: size) else { return nil }
+        return UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }.withRenderingMode(.alwaysTemplate)
     }
 
     func bind(select: @escaping (KotlinInt) -> Void, height: @escaping (KotlinFloat) -> Void, expand: @escaping () -> Void) {
@@ -74,6 +88,7 @@ final class TabBarContainer: UIView {
     init() {
         if #available(iOS 26.0, *) { button = TabGlassButton.make() } else { button = nil }
         super.init(frame: .zero)
+        bar.flat = button == nil
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
         NSLayoutConstraint.activate([
@@ -113,10 +128,10 @@ final class TabBarContainer: UIView {
                 button.alpha = minimised ? 1 : 0
                 bar.transform = minimised && !still ? towards(button) : .identity
                 button.transform = minimised || still ? .identity : CGAffineTransform(scaleX: 0.6, y: 0.6)
-            } else if still {
-                bar.alpha = minimised ? 0 : 1
             } else {
-                bar.transform = minimised ? CGAffineTransform(translationX: 0, y: bar.bounds.height) : .identity
+                // Both every time: Reduce Motion may have been switched since the bar went away.
+                bar.alpha = minimised && still ? 0 : 1
+                bar.transform = minimised && !still ? CGAffineTransform(translationX: 0, y: bar.bounds.height) : .identity
             }
         }
         // From wherever the last one had got to, if it is still running.
@@ -181,7 +196,15 @@ final class MeasuredTabBar: UITabBar {
     var onHeight: ((CGFloat) -> Void)? { didSet { reported = nil; setNeedsLayout() } }
     private var reported: CGFloat?
 
+    /// The bar before iOS 26, which keeps room for a name under each symbol unless the phone is
+    /// sideways. There are no names, so there the symbols move down to its middle.
+    var flat = false
+
     override func layoutSubviews() {
+        let down: CGFloat = flat && traitCollection.verticalSizeClass != .compact ? 6 : 0
+        for item in items ?? [] where item.imageInsets.top != down {
+            item.imageInsets = UIEdgeInsets(top: down, left: 0, bottom: -down, right: 0)
+        }
         super.layoutSubviews()
         guard let window, transform.isIdentity else { return }
         let reach = window.bounds.height - convert(bounds, to: window).minY
@@ -199,13 +222,6 @@ struct TabBarView: UIViewRepresentable {
     func makeUIView(context: Context) -> TabBarContainer { tabBar.view }
 
     func updateUIView(_ uiView: TabBarContainer, context: Context) {}
-}
-
-private extension UITabBarItem {
-    func tagged(_ tag: Int) -> UITabBarItem {
-        self.tag = tag
-        return self
-    }
 }
 
 private extension UIColor {

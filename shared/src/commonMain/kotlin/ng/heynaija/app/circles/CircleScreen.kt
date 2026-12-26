@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -75,6 +74,7 @@ import ng.heynaija.app.ui.PostButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.intoViewAboveTabBar
 import ng.heynaija.app.ui.postButtonRoom
 
 // A circle's screen (the web's /circles/<id>, ADR 0053): its short name with the school
@@ -425,7 +425,7 @@ private fun DoneNote(state: CircleScreenState, viewModel: CircleViewModel) {
     val note = state.note ?: return
     val into = remember { BringIntoViewRequester() }
     LaunchedEffect(state.notes) { if (viewModel.newNote(state.notes)) into.bringIntoView() }
-    Note(note.text, Modifier.bringIntoViewRequester(into))
+    Note(note.text, Modifier.intoViewAboveTabBar(into))
 }
 
 /** After Leave this circle: the header, and only the way back in. */

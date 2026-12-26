@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import ng.heynaija.app.LocalApp
+import ng.heynaija.app.nav.WholeTabBarAtTop
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.PostCard
@@ -76,6 +77,7 @@ fun PostList(
             .distinctUntilChanged()
             .collect { (nearEnd, _) -> if (nearEnd) viewModel.loadMore() }
     }
+    WholeTabBarAtTop(list)
     // Pressing the tab again at its top scrolls back to the newest.
     val seen = remember { navigator.reselected }
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > seen) list.animateScrollToItem(0) }

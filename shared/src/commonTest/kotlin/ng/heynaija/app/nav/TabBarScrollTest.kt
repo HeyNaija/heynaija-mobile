@@ -13,6 +13,9 @@ class TabBarScrollTest {
     private fun move(y: Float, x: Float = 0f, left: Float = 0f) =
         bar.onPostScroll(Offset(x, y), Offset(0f, left), NestedScrollSource.UserInput)
 
+    /** The list goes on by itself once the finger has left it. */
+    private fun glide(y: Float) = bar.onPostScroll(Offset(0f, y), Offset.Zero, NestedScrollSource.SideEffect)
+
     @Test fun readingDownShrinks() { move(-60f); assertTrue(bar.minimised) }
 
     @Test fun aTwitchDoesNot() { move(-30f); assertFalse(bar.minimised) }
@@ -32,6 +35,13 @@ class TabBarScrollTest {
 
     /** A list too short to scroll moves by nothing. */
     @Test fun aShortListNeverShrinks() { move(0f, left = -300f); assertFalse(bar.minimised) }
+
+    @Test fun glidingShrinksToo() { move(-30f); glide(-30f); assertTrue(bar.minimised) }
+
+    /** The bar's button tapped, or Back pressed, while the list still glides. */
+    @Test fun aGlideDoesNotUndoExpand() { move(-60f); bar.expand(); glide(-200f); assertFalse(bar.minimised) }
+
+    @Test fun aNewSwipeCountsAfterExpand() { move(-60f); bar.expand(); glide(-200f); move(-30f); glide(-30f); assertTrue(bar.minimised) }
 
     @Test fun expandForgetsWhatWasScrolled() { move(-40f); bar.expand(); move(-20f); assertFalse(bar.minimised) }
 }

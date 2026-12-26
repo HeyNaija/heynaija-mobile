@@ -54,6 +54,7 @@ import ng.heynaija.app.api.SchoolChange
 import ng.heynaija.app.api.SchoolHistory
 import ng.heynaija.app.api.SchoolPage
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarAtTop
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
@@ -289,6 +290,7 @@ private fun HistoryList(history: SchoolHistory, state: SchoolHistoryState, viewM
     val mergedInto = state.school?.mergedInto?.takeIf { it != slug }
     val open = history.member && !history.school.locked && mergedInto == null
     val noteHere = state.note?.changeId?.takeIf { id -> state.changes.any { it.id == id } }
+    WholeTabBarAtTop(scroll)
     LaunchedEffect(state.toTop) { if (state.toTop > 0) scroll.animateScrollToItem(0) }
     LaunchedEffect(scroll) {
         snapshotFlow {

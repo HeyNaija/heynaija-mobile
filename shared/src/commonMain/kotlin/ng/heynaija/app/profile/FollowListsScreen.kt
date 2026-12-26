@@ -67,6 +67,7 @@ import ng.heynaija.app.api.FollowListAnswer
 import ng.heynaija.app.api.FollowListMember
 import ng.heynaija.app.api.ListHidden
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
@@ -283,6 +284,7 @@ fun FollowListsScreen(handle: String, list: FollowList, name: String?) {
         snapshotFlow { pager.currentPage }.collect { page -> tabs.getOrNull(page)?.let(viewModel::select) }
     }
 
+    WholeTabBarOn(selected)
     Column(Modifier.fillMaxSize()) {
         TopBar(null, onBack = { app.navigator.pop() }, content = { Title(handle, name?.takeIf { it.isNotBlank() }) })
         if (lists.getValue(selected).missing) {

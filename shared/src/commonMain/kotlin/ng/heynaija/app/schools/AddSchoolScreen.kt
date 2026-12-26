@@ -41,6 +41,7 @@ import ng.heynaija.app.api.SchoolPlaces
 import ng.heynaija.app.api.SchoolResult
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.SchoolPrefill
+import ng.heynaija.app.nav.WholeTabBarAtTop
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
@@ -174,6 +175,7 @@ fun AddSchoolScreen(route: Route.AddSchool) {
             !state.loaded -> Loading()
             else -> {
                 val scroll = rememberScrollState()
+                WholeTabBarAtTop(scroll)
                 // The matches, or an error, replace what was in view: start from the top of them.
                 LaunchedEffect(state.matches) { if (state.matches != null) scroll.scrollTo(0) }
                 Column(

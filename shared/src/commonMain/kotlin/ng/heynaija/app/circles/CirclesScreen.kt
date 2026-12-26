@@ -44,6 +44,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.Circle
 import ng.heynaija.app.api.CircleRefusal
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarAtTop
 import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.schools.EmptyState
@@ -199,6 +200,7 @@ private fun CircleLists(circles: SortedCircles, state: CirclesState, viewModel: 
     val app = LocalApp.current
     val colors = HeyNaija.colors
     val now = rememberNow()
+    WholeTabBarAtTop(viewModel.scroll)
     // The note after Join again sits at the top: bring it into view.
     LaunchedEffect(state.notes) { if (viewModel.newNote(state.notes)) viewModel.scroll.animateScrollToItem(0) }
     LazyColumn(
