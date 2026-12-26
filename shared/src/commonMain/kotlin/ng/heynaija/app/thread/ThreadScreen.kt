@@ -58,6 +58,7 @@ import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostStory
 import ng.heynaija.app.gists.GistSignIn
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.hiddenBy
 import ng.heynaija.app.withAuthor
@@ -482,7 +483,7 @@ fun ThreadScreen(id: String, first: Post?, gist: String? = null) {
             else -> PullToRefresh(viewModel::reload) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 48.dp),
+                    contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 48.dp + LocalTabBarClearance.current),
                 ) {
                     items(state.ancestors, key = { "a-${it.id}" }) { ancestor ->
                         Column {

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Card
 import ng.heynaija.app.ui.PrimaryButton
@@ -29,7 +30,7 @@ import ng.heynaija.app.ui.SecondaryButton
 fun GistSignIn(modifier: Modifier = Modifier) {
     val app = LocalApp.current
     val colors = HeyNaija.colors
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = LocalTabBarClearance.current)) {
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("GISTS", style = MaterialTheme.typography.labelMedium, color = colors.accentStrong)

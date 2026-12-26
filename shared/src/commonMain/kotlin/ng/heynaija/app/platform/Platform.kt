@@ -44,6 +44,8 @@ class Platform(
     val browser: WebBrowser? = null,
     /** Countries' names from their codes, for schools abroad (Find your set). */
     val countryNames: CountryNames = systemCountryNames(),
+    /** The platform's own tab bar, drawn over the screens (iOS); null where Compose draws Material's (Android, tests). */
+    val tabBar: NativeTabBar? = null,
 )
 
 /**
@@ -92,6 +94,10 @@ expect val supportsAnimatedWebp: Boolean
 /** Whether the device asks for reduced motion (e.g. Android's animator scale 0, iOS Reduce Motion). */
 @Composable
 expect fun rememberReducedMotion(): Boolean
+
+/** Whether a screen reader is reading the screen aloud: TalkBack, VoiceOver. */
+@Composable
+expect fun rememberScreenReader(): Boolean
 
 /**
  * Where a fade that stands in for movement runs ([rememberReducedMotion]). iOS asks

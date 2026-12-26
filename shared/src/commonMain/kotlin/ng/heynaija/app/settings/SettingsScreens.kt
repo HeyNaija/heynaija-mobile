@@ -42,6 +42,7 @@ import ng.heynaija.app.api.offersHighlights
 import ng.heynaija.app.api.Server
 import ng.heynaija.app.api.Servers
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.reasonOf
@@ -93,7 +94,7 @@ fun SettingsScreen() {
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack = { app.navigator.pop() })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp).padding(bottom = LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (app.me != null) {
                 SectionTitle("YOUR ACCOUNT")
                 Group(buildList {
@@ -227,7 +228,7 @@ fun NotificationSettingsScreen() {
         when {
             current == null && failed -> Text("Your settings could not be loaded.", Modifier.padding(20.dp), color = HeyNaija.colors.muted)
             current == null -> Loading()
-            else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp).padding(bottom = LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionTitle("NOTIFY ME ABOUT")
                 // Community announcements have a switch only while they are switched on for this member.
                 Group(NOTIFICATION_KINDS.filter { (key, _) -> key != "community_announcement" || app.me?.has("communityAnnouncements") == true }.map { (key, label) ->
@@ -314,7 +315,7 @@ fun SensitiveSettingsScreen() {
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Sensitive content", onBack = { app.navigator.pop() })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp).padding(bottom = LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "Posts with graphic violence, nudity that is not sexual, or sexual talk are marked sensitive. They are never shown to anyone under 18.",
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -421,7 +422,7 @@ fun DeleteAccountScreen() {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Delete your account", onBack = { app.navigator.pop() })
         val current = deletion
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).padding(bottom = LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when {
                 current == null -> Loading(Modifier.height(200.dp))
                 current.state == "scheduled" -> {

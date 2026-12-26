@@ -65,6 +65,8 @@ import ng.heynaija.app.circles.circleMembersText
 import ng.heynaija.app.circles.circleShortName
 import ng.heynaija.app.circles.circlesAt
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarAtTop
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -395,11 +397,12 @@ private fun SchoolPageContent(school: SchoolPage, state: SchoolScreenState, view
     val countries = app.platform.countryNames
     // A note left by another screen (a report sent, a change made) sits at the top: bring it into view.
     val scroll = rememberScrollState()
+    WholeTabBarAtTop(scroll)
     LaunchedEffect(state.note) { if (state.note != null) scroll.animateScrollTo(0) }
     // Just added: the form is gone, so the page starts again from the top.
     LaunchedEffect(state.added) { if (state.added) scroll.scrollTo(0) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         // The web's page intro: Find your set · its kind, its name, and where it is.

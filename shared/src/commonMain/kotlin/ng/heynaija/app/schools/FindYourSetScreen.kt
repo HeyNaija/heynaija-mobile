@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +75,8 @@ import ng.heynaija.app.api.SchoolSearch
 import ng.heynaija.app.circles.circlesAt
 import ng.heynaija.app.nav.Route
 import ng.heynaija.app.nav.SchoolPrefill
+import ng.heynaija.app.nav.WholeTabBarAtTop
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -87,6 +88,7 @@ import ng.heynaija.app.ui.PrimaryButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.intoViewAboveTabBar
 import ng.heynaija.app.ui.rememberNow
 
 // Find your set (the web's /schools, ADR 0050 to 0052): changes at your schools
@@ -305,6 +307,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
     LaunchedEffect(state.answers) { if (state.answers > 0) results.bringIntoView() }
     // A note (a school removed, an answer saved) sits at the top: bring it into view.
     val scroll = rememberScrollState()
+    WholeTabBarAtTop(scroll)
     LaunchedEffect(state.note) { if (state.note != null) scroll.animateScrollTo(0) }
     // Opened to find another school: the search, which several schools of your own push off the screen.
     var searchTop by remember { mutableStateOf<Int?>(null) }
@@ -316,7 +319,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
         }
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Text(
@@ -357,7 +360,7 @@ private fun FindYourSet(state: FindYourSetState, viewModel: FindYourSetViewModel
             }
         }
 
-        Box(Modifier.bringIntoViewRequester(results)) {
+        Box(Modifier.intoViewAboveTabBar(results)) {
             val searched = state.searched
             when {
                 searched == null -> Unit

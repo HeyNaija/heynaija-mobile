@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.SecondaryButton
 import androidx.compose.foundation.layout.Column
@@ -281,7 +282,7 @@ private fun GamePage(game: ChessGame, state: ChessGameState, viewModel: ChessGam
     val mover = you.takeIf { live && !game.finished && state.pending == null }
     var resigning by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalTabBarClearance.current)) {
         Text(
             "${if (game.rated) "Rated" else "Casual"} ${speedName(game.speed)} ${game.time}" +
                 (game.days?.let { " · correspondence: $it ${if (it == 1) "day" else "days"} a move" } ?: ""),

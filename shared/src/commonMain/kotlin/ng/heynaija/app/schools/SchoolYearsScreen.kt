@@ -36,6 +36,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.SchoolPage
 import ng.heynaija.app.nav.Navigator
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -201,7 +202,7 @@ private fun YearsPage(school: SchoolPage, state: SchoolYearsState, viewModel: Sc
         }
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

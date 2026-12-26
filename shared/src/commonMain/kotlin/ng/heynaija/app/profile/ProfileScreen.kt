@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +66,8 @@ import ng.heynaija.app.api.Profile
 import ng.heynaija.app.launchCatching
 import ng.heynaija.app.games.chess.ChessLine
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.theme.HeyNaija
@@ -260,6 +264,8 @@ fun ProfileScreen(handle: String, root: Boolean = false) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf(Filter.Posts) }
     val profile = state.profile
+    // Another filter's posts, or none once the member blocks them, take the list's place.
+    WholeTabBarOn(filter to profile?.viewerBlocks)
 
     Column(Modifier.fillMaxSize()) {
         TopBar(
@@ -277,7 +283,9 @@ fun ProfileScreen(handle: String, root: Boolean = false) {
             state.missing -> Problem("There is no member called @$handle.", onRetry = null)
             profile == null && state.failed -> Problem("This profile could not be loaded. Check your connection and try again.", viewModel::load)
             profile == null -> ProfileSkeleton()
-            profile.viewerBlocks -> Column(Modifier.padding(16.dp)) {
+            profile.viewerBlocks -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = LocalTabBarClearance.current),
+            ) {
                 Header(profile, viewModel)
                 Spacer(Modifier.height(16.dp))
                 Text("You blocked @$handle. You do not see each other's posts.", style = MaterialTheme.typography.bodyMedium, color = HeyNaija.colors.muted)

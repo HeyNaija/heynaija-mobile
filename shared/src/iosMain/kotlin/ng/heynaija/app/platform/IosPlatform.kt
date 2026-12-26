@@ -44,7 +44,9 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.UIAccessibilityIsVoiceOverRunning
 import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
+import platform.UIKit.UIAccessibilityVoiceOverStatusDidChangeNotification
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -64,7 +66,7 @@ import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 import platform.posix.memcpy
 
-fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKeeper?, ageRange: AppleAgeRange?) = Platform(
+fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKeeper?, ageRange: AppleAgeRange?, tabBar: NativeTabBar?) = Platform(
     secure = KeychainStore("ng.heynaija.app"),
     settings = DefaultsStore(),
     debug = debug,
@@ -73,6 +75,7 @@ fun iosPlatform(debug: Boolean, gistAudio: GistAudioFactory?, gistKeeper: GistKe
     push = ApnsPushDevice(KeychainStore("ng.heynaija.app.shared", accessGroup = APP_GROUP)),
     ageSignals = ageRange?.let(::DeclaredAgeSignals),
     browser = SafariBrowser,
+    tabBar = tabBar,
 )
 
 actual fun ComponentRegistry.Builder.configurePlatformDecoders() {
@@ -97,6 +100,19 @@ actual fun rememberReducedMotion(): Boolean {
         onDispose { center.removeObserver(observer) }
     }
     return reduced
+}
+
+@Composable
+actual fun rememberScreenReader(): Boolean {
+    var on by remember { mutableStateOf(UIAccessibilityIsVoiceOverRunning()) }
+    DisposableEffect(Unit) {
+        val center = NSNotificationCenter.defaultCenter
+        val observer = center.addObserverForName(UIAccessibilityVoiceOverStatusDidChangeNotification, null, NSOperationQueue.mainQueue) {
+            on = UIAccessibilityIsVoiceOverRunning()
+        }
+        onDispose { center.removeObserver(observer) }
+    }
+    return on
 }
 
 /** Compose sets every animation's time to 0 under Reduce Motion; the fade that replaces movement keeps its own. */

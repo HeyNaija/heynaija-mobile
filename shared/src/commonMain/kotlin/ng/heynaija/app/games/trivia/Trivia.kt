@@ -94,6 +94,9 @@ import ng.heynaija.app.games.notAvailable
 import ng.heynaija.app.media.MediaOrigin
 import ng.heynaija.app.media.mediaOrigin
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarAtTop
+import ng.heynaija.app.nav.WholeTabBarOn
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
@@ -200,6 +203,7 @@ fun TriviaScreen(startTab: String = "play") {
     Column(Modifier.fillMaxSize()) {
         TopBar("Trivia", onBack = { app.navigator.pop() })
         GameTabRow(tab) { tab = it }
+        WholeTabBarOn(tab)
         when (tab) {
             "leaderboard" -> LeaderboardPanel("trivia", fixed = true)
             "competitions" -> Empty("Trivia is not in competitions: every round already has its own results. Rounds are on the Play tab.")
@@ -220,7 +224,7 @@ fun TriviaScreen(startTab: String = "play") {
 @Composable
 private fun RoundsPage(list: TriviaList) {
     val colors = HeyNaija.colors
-    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+    LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
         item {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 GameMark("trivia", 40)
@@ -544,11 +548,12 @@ private fun RoundPage(round: TriviaRound, state: TriviaRoundState, viewModel: Tr
     // standings would otherwise see only the new picture, with the question above the screen.
     val list = rememberLazyListState()
     val openId = if (open) current?.id else null
+    WholeTabBarAtTop(list)
     LaunchedEffect(openId) {
         if (openId != null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) list.animateScrollToItem(0)
     }
 
-    LazyColumn(state = list, contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
         if (!round.you.canAnswer) {
             item {
                 Card {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -59,6 +58,7 @@ import ng.heynaija.app.api.CircleAnswer
 import ng.heynaija.app.api.CircleRefusal
 import ng.heynaija.app.api.FeedPage
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
@@ -74,6 +74,7 @@ import ng.heynaija.app.ui.PostButton
 import ng.heynaija.app.ui.Problem
 import ng.heynaija.app.ui.PullToRefresh
 import ng.heynaija.app.ui.TopBar
+import ng.heynaija.app.ui.intoViewAboveTabBar
 import ng.heynaija.app.ui.postButtonRoom
 
 // A circle's screen (the web's /circles/<id>, ADR 0053): its short name with the school
@@ -424,7 +425,7 @@ private fun DoneNote(state: CircleScreenState, viewModel: CircleViewModel) {
     val note = state.note ?: return
     val into = remember { BringIntoViewRequester() }
     LaunchedEffect(state.notes) { if (viewModel.newNote(state.notes)) into.bringIntoView() }
-    Note(note.text, Modifier.bringIntoViewRequester(into))
+    Note(note.text, Modifier.intoViewAboveTabBar(into))
 }
 
 /** After Leave this circle: the header, and only the way back in. */
@@ -432,7 +433,7 @@ private fun DoneNote(state: CircleScreenState, viewModel: CircleViewModel) {
 private fun Left(circle: Circle, state: CircleScreenState, viewModel: CircleViewModel) {
     PullToRefresh({ viewModel.refreshNow() }) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             Card { Box(Modifier.padding(16.dp)) { Title(circle) } }
@@ -447,7 +448,7 @@ private fun Left(circle: Circle, state: CircleScreenState, viewModel: CircleView
 private fun Refused(refusal: CircleRefusal, state: CircleScreenState, viewModel: CircleViewModel) {
     PullToRefresh({ viewModel.refreshNow() }) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             DoneNote(state, viewModel)

@@ -48,6 +48,7 @@ import ng.heynaija.app.api.CircleAnswer
 import ng.heynaija.app.api.CircleRefusal
 import ng.heynaija.app.api.SchoolPerson
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.schools.FIND_YOUR_SET_NOT_OPEN
@@ -335,7 +336,7 @@ fun CirclePeopleScreen(id: String) {
 @Composable
 private fun Closed(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(ListGutter),
     ) { content() }
 }
@@ -365,7 +366,7 @@ private fun People(circle: Circle, state: CirclePeopleState, viewModel: CirclePe
         LazyColumn(
             state = scroll,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "intro") {

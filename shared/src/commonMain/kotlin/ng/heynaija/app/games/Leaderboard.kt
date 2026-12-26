@@ -50,6 +50,8 @@ import ng.heynaija.app.api.CommunityRef
 import ng.heynaija.app.api.GameBoard
 import ng.heynaija.app.api.GameBoardRow
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Avatar
 import ng.heynaija.app.ui.Card
@@ -161,6 +163,7 @@ fun LeaderboardPanel(board: String, fixed: Boolean) {
     val viewModel = viewModel(key = if (fixed) "games-board-$start" else "games-board") { LeaderboardViewModel(app, start) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val choice = state.choice
+    WholeTabBarOn(choice)
     Column(Modifier.fillMaxSize()) {
         if (state.off) {
             Problem(GAMES_OFF, null)
@@ -220,7 +223,7 @@ private fun ChoiceRow(content: @Composable () -> Unit) {
 @Composable
 private fun Board(board: GameBoard, choice: BoardChoice) {
     val inTop = board.rows.any { it.you }
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (board.rows.isEmpty()) {
             item {
                 Empty(

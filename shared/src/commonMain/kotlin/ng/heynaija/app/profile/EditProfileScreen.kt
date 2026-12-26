@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.launchCatching
 import ng.heynaija.app.media.uploadAvatar
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.platform.rememberImagePicker
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.theme.HeyNaija
@@ -66,7 +67,7 @@ fun EditProfileScreen() {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Edit profile", onBack = { app.navigator.pop() })
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

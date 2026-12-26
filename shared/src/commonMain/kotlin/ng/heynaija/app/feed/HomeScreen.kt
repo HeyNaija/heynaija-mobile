@@ -55,6 +55,7 @@ import ng.heynaija.app.gists.GistsButton
 import ng.heynaija.app.gists.LiveNow
 import ng.heynaija.app.gists.LiveNowViewModel
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.nav.WholeTabBarOn
 import ng.heynaija.app.posts.PostList
 import ng.heynaija.app.posts.PostListViewModel
 import ng.heynaija.app.resources.Res
@@ -128,6 +129,7 @@ fun HomeScreen() {
                         .collect { page -> feeds.getOrNull(page)?.let { app.platform.settings.set(FEED, it.name) } }
                 }
 
+                WholeTabBarOn(pagerState.currentPage)
                 Tabs(feeds, pagerState) { targetPage ->
                     scope.launch {
                         if (abs(targetPage - pagerState.currentPage) > 1) pagerState.scrollToPage(targetPage)

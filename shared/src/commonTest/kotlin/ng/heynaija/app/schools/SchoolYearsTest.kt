@@ -1,15 +1,11 @@
 package ng.heynaija.app.schools
 
-import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import ng.heynaija.app.TabRise
 import ng.heynaija.app.nav.Navigator
 import ng.heynaija.app.nav.Route
-import ng.heynaija.app.nav.Tab
-import ng.heynaija.app.ui.postButtonLift
 
 /** Where saving your years, or removing a school, leads, and what Back finds after (ADR 0055 in the web repository). */
 class SchoolYearsTest {
@@ -75,13 +71,5 @@ class SchoolYearsTest {
         navigator.closeUnder { it is Route.AddSchool }
         navigator.closeUnder { true }
         assertEquals(listOf(Route.Home, Route.School("sda")), navigator.routes())
-    }
-
-    /** The same screen opens in any tab; the button only has to clear the curve of the last two. */
-    @Test
-    fun thePostButtonClearsTheTabBarsCurve() {
-        assertEquals(TabRise, postButtonLift(Tab.Me))
-        assertEquals(TabRise, postButtonLift(Tab.Notifications))
-        for (tab in listOf(Tab.Home, Tab.Search, Tab.Communities)) assertEquals(0.dp, postButtonLift(tab))
     }
 }

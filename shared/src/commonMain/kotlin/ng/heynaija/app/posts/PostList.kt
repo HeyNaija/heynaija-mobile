@@ -1,5 +1,6 @@
 package ng.heynaija.app.posts
 
+import ng.heynaija.app.platform.LocalTabBarClearance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import ng.heynaija.app.LocalApp
+import ng.heynaija.app.nav.WholeTabBarAtTop
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Empty
 import ng.heynaija.app.ui.PostCard
@@ -75,6 +77,7 @@ fun PostList(
             .distinctUntilChanged()
             .collect { (nearEnd, _) -> if (nearEnd) viewModel.loadMore() }
     }
+    WholeTabBarAtTop(list)
     // Pressing the tab again at its top scrolls back to the newest.
     val seen = remember { navigator.reselected }
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > seen) list.animateScrollToItem(0) }
@@ -83,7 +86,7 @@ fun PostList(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = bottomPadding + 32.dp),
+            contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = bottomPadding + 32.dp + LocalTabBarClearance.current),
             verticalArrangement = Arrangement.spacedBy(ListGutter),
         ) {
             header()

@@ -52,6 +52,7 @@ import ng.heynaija.app.api.CompetitionList
 import ng.heynaija.app.api.CompetitionStanding
 import ng.heynaija.app.api.CompetitionTournament
 import ng.heynaija.app.nav.Route
+import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.ui.Avatar
@@ -208,7 +209,7 @@ fun CompetitionsList(game: String?, none: String, modifier: Modifier = Modifier)
             val current = mine(list.current)
             val recent = mine(list.recent)
             PullToRefresh(viewModel::reload, modifier) {
-                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+                LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
                     if (current.isEmpty()) {
                         item { Card { Empty(none) } }
                     } else {
@@ -320,7 +321,7 @@ private fun CompetitionPage(c: Competition, busy: Boolean, viewModel: Competitio
     val colors = HeyNaija.colors
     val shown = c.standings.any { it.you }
     PullToRefresh(viewModel::reload) {
-        LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
+        LazyColumn(contentPadding = PaddingValues(start = ListGutter, end = ListGutter, top = ListGutter, bottom = 32.dp + LocalTabBarClearance.current), verticalArrangement = Arrangement.spacedBy(ListGutter)) {
             item {
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Text(c.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = colors.ink)
