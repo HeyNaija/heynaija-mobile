@@ -19,9 +19,12 @@ interface NativeTabBar {
      */
     fun bind(select: (Int) -> Unit, height: (Float) -> Unit, expand: () -> Unit)
 
-    /** What to show; [tint] is the selected tab's colour as ARGB. */
-    fun update(model: TabBarModel, tint: Int)
+    /** What to show, and in which colours. */
+    fun update(model: TabBarModel, colors: TabBarColors)
 }
+
+/** The theme's colours for a [NativeTabBar], as ARGB: the selected tab, and the unread count and the text on it. */
+data class TabBarColors(val selected: Int, val badge: Int, val badgeText: Int)
 
 /** Where the button a minimised [NativeTabBar] shrinks to stands, in points: this wide, this far from the left and the bottom. */
 object TabButton {

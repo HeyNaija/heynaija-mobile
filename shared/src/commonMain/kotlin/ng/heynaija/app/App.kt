@@ -3,6 +3,7 @@ package ng.heynaija.app
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
 import ng.heynaija.app.platform.LocalTabBarClearance
+import ng.heynaija.app.platform.TabBarColors
 import ng.heynaija.app.platform.TabButton
 import ng.heynaija.app.platform.rememberScreenReader
 import androidx.compose.material3.Badge
@@ -282,10 +283,10 @@ private fun Shell(app: AppState, open: Boolean) {
         LaunchedEffect(native, scroll) { native.bind(select = { navigator.select(Tab.entries[it]) }, height = { nativeHeight = it.dp }, expand = { scroll.expand() }) }
         // Not once the welcome steps or the birth date take over: this is still here then, fading out.
         val model = tabs.copy(shown = open && tabs.shown && navigator.layers.isEmpty() && app.replying == null)
-        val tint = HeyNaija.colors.accentStrong.toArgb()
-        LaunchedEffect(model, tint) { native.update(model, tint) }
+        val colors = with(HeyNaija.colors) { TabBarColors(accentStrong.toArgb(), accent.toArgb(), accentInk.toArgb()) }
+        LaunchedEffect(model, colors) { native.update(model, colors) }
         // Nothing else hides it when the app goes at once, without a fade.
-        val last by rememberUpdatedState(model to tint)
+        val last by rememberUpdatedState(model to colors)
         DisposableEffect(native) { onDispose { native.update(last.first.copy(shown = false), last.second) } }
     }
     val clearance = if (native != null && tabs.shown) nativeHeight else 0.dp

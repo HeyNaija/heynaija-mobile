@@ -60,12 +60,18 @@ final class UIKitTabBar: NSObject, NativeTabBar, UITabBarDelegate {
         bar.onHeight = { height(KotlinFloat(float: Float($0))) }
     }
 
-    func update(model: TabBarModel, tint: Int32) {
+    func update(model: TabBarModel, colors: TabBarColors) {
+        let tint = UIColor(argb: colors.selected), badge = UIColor(argb: colors.badge)
         let items = bar.items ?? []
         if items.indices.contains(Int(model.selected)) { bar.selectedItem = items[Int(model.selected)] }
         items[3].badgeValue = model.badge
-        bar.tintColor = UIColor(argb: tint)
-        view.button?.show(symbol: Self.tabs[Int(model.selected)].symbol + ".fill", tint: UIColor(argb: tint), dot: model.badge != nil)
+        // Apple's own is red; the count is green everywhere else in HeyNaija.
+        items[3].badgeColor = badge
+        for state in [UIControl.State.normal, .selected] {
+            items[3].setBadgeTextAttributes([.foregroundColor: UIColor(argb: colors.badgeText)], for: state)
+        }
+        bar.tintColor = tint
+        view.button?.show(symbol: Self.tabs[Int(model.selected)].symbol + ".fill", tint: tint, dot: model.badge == nil ? nil : badge)
         view.isHidden = !model.shown
         if model.minimised != minimised {
             minimised = model.minimised
@@ -165,7 +171,6 @@ final class TabGlassButton: UIButton {
     private override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityLabel = "Show all tabs"
-        dot.backgroundColor = .systemRed
         dot.layer.cornerRadius = 5
         dot.isUserInteractionEnabled = false
         dot.translatesAutoresizingMaskIntoConstraints = false
@@ -173,19 +178,22 @@ final class TabGlassButton: UIButton {
         NSLayoutConstraint.activate([
             dot.widthAnchor.constraint(equalToConstant: 10),
             dot.heightAnchor.constraint(equalToConstant: 10),
-            dot.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            dot.rightAnchor.constraint(equalTo: rightAnchor, constant: -10),
+            // On the button's edge, clear of the symbol, which is green too.
+            dot.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            dot.rightAnchor.constraint(equalTo: rightAnchor, constant: -3),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("Made in code only") }
 
-    func show(symbol: String, tint: UIColor, dot: Bool) {
+    /// [dot] is its colour, or nil for none.
+    func show(symbol: String, tint: UIColor, dot: UIColor?) {
         // Search's magnifying glass has no filled form.
         let image = UIImage(systemName: symbol) ?? UIImage(systemName: String(symbol.dropLast(".fill".count)))
         // Coloured itself: glass picks its own colour for a symbol, whatever the button's is.
         configuration?.image = image?.withTintColor(tint, renderingMode: .alwaysOriginal)
-        self.dot.isHidden = !dot
+        self.dot.isHidden = dot == nil
+        self.dot.backgroundColor = dot
     }
 }
 
