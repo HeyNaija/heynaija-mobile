@@ -54,6 +54,20 @@ class LinkPreviewApiTest {
     }
 
     @Test
+    fun readsAPostOnX() = runTest {
+        val preview = """{ "url": "https://x.com/SpaceX/status/1845442658397049011", "title": "SpaceX", "description": "Caught it!\nFirst try.",
+            "siteName": "X", "kind": "post", "highlight": "@SpaceX", "image": null, "postedAt": "2024-10-13T12:33:11.085Z", "hasMedia": true }"""
+        val server = FakeServer { HttpStatusCode.OK to pageJson(postWithLinks("[]", preview)) }
+
+        val card = server.api.latest().posts.single().linkPreview!!
+
+        assertEquals("post", card.kind)
+        assertEquals("Caught it!\nFirst try.", card.description)
+        assertEquals("2024-10-13T12:33:11.085Z", card.postedAt)
+        assertTrue(card.hasMedia)
+    }
+
+    @Test
     fun aNewPostSendsItsLinksBehindWords() = runTest {
         val server = FakeServer(token = "t") { HttpStatusCode.Created to """{"id":"p9"}""" }
 
