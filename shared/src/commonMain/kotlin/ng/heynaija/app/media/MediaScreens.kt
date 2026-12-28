@@ -269,7 +269,7 @@ private fun Zoomable(image: PostImage, playback: GifPlayback?, zoom: Zoom, still
                 },
         ) {
             if (still != null && !covered) Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            UploadedImage(image, "1600", playback, ContentScale.Fit, Modifier.fillMaxSize(), onShown = { loaded = true })
+            UploadedImage(image, "1600", playback, ContentScale.Fit, Modifier.fillMaxSize(), backed = still != null, onShown = { loaded = true })
         }
     }
 }

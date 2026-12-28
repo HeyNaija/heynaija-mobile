@@ -73,10 +73,7 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.network.ktor3.KtorNetworkFetcherFactory
-import coil3.request.crossfade
 import kotlinx.coroutines.launch
 import ng.heynaija.app.auth.BirthDateScreen
 import ng.heynaija.app.auth.SignInScreen
@@ -114,7 +111,6 @@ import ng.heynaija.app.notifications.NotificationsScreen
 import ng.heynaija.app.platform.Platform
 import ng.heynaija.app.platform.PushEvents
 import ng.heynaija.app.platform.SystemTheme
-import ng.heynaija.app.platform.configurePlatformDecoders
 import ng.heynaija.app.profile.EditProfileScreen
 import ng.heynaija.app.profile.FollowListsScreen
 import ng.heynaija.app.profile.MeScreen
@@ -125,6 +121,7 @@ import ng.heynaija.app.report.ReportScreen
 import ng.heynaija.app.circles.CirclePeopleScreen
 import ng.heynaija.app.circles.CircleScreen
 import ng.heynaija.app.circles.CirclesScreen
+import ng.heynaija.app.media.pictureLoader
 import ng.heynaija.app.nav.LocalTabBarScroll
 import ng.heynaija.app.schools.AddSchoolScreen
 import ng.heynaija.app.schools.FindYourSetScreen
@@ -159,15 +156,7 @@ fun App(platform: Platform) = App(remember { AppState(platform).also { it.start(
  */
 @Composable
 fun App(app: AppState) {
-    setSingletonImageLoaderFactory { context ->
-        ImageLoader.Builder(context)
-            .components {
-                add(KtorNetworkFetcherFactory())
-                configurePlatformDecoders()
-            }
-            .crossfade(true)
-            .build()
-    }
+    setSingletonImageLoaderFactory { pictureLoader(it) }
     // The member's choice in Settings; System follows the phone, and changes with it.
     val choice by app.theme.choice.collectAsStateWithLifecycle()
     val dark = choice.isDark(systemDark = isSystemInDarkTheme())
