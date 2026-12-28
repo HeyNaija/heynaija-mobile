@@ -1,6 +1,7 @@
 package ng.heynaija.app.media
 
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
@@ -126,6 +127,10 @@ fun ImageViewer(images: List<PostImage>, start: Int, origins: List<MediaOrigin>?
     DisposableEffect(origin) {
         origin?.hidden = true
         onDispose { origin?.hidden = false }
+    }
+    // Behind the black, the post's row follows, so the picture shrinks back into a place that is on screen.
+    LaunchedEffect(pager, origins) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { page -> origins?.getOrNull(page)?.bringIntoView?.invoke() }
     }
     // Closed while zoomed: it zooms out as it shrinks.
     LaunchedEffect(layer.visible) { if (!layer.visible) zooms[pager.currentPage].reset() }
