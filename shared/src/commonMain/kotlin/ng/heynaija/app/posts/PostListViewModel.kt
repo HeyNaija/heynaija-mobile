@@ -17,6 +17,7 @@ import ng.heynaija.app.api.FeedPage
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.hiddenBy
 import ng.heynaija.app.withAuthor
+import ng.heynaija.app.withEdit
 
 data class PostListState(
     val posts: List<Post> = emptyList(),
@@ -69,6 +70,9 @@ class PostListViewModel(
                     is PostChange.Updated -> _state.update { state ->
                         fun Post.updated() = if (id == change.post.id) change.post else this
                         state.copy(posts = state.posts.map { it.updated() }.filter(keep), pinned = state.pinned?.updated())
+                    }
+                    is PostChange.Edited -> _state.update { state ->
+                        state.copy(posts = state.posts.map { it.withEdit(change) }, pinned = state.pinned?.withEdit(change))
                     }
                     is PostChange.Deleted -> _state.update { state ->
                         state.copy(posts = state.posts.filterNot { it.id == change.id }, pinned = state.pinned?.takeUnless { it.id == change.id })

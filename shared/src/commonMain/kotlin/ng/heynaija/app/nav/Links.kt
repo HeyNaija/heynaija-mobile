@@ -136,6 +136,9 @@ private fun screenOf(parts: List<String>, query: Map<String, String>): Route? = 
     parts == listOf("c") -> Route.Communities
     parts.size == 2 && parts[0] == "hashtag" && Regex("^\\w{1,50}$").matches(parts[1]) -> Route.Hashtag(parts[1].lowercase())
     parts.size == 2 && parts[0] == "p" && ID.matches(parts[1]) -> Route.Thread(parts[1])
+    parts.size == 3 && parts[0] == "p" && ID.matches(parts[1]) && parts[2] == "history" -> Route.EditHistory(parts[1])
+    // The web's page for editing a post: here the post opens, with Edit post in its menu.
+    parts.size == 3 && parts[0] == "p" && ID.matches(parts[1]) && parts[2] == "edit" -> Route.Thread(parts[1])
     // A reply in a Gist opens as the conversation in focus (?reply=), as on the web.
     parts.size == 2 && parts[0] == "gists" && ID.matches(parts[1]) ->
         query["reply"]?.takeIf { ID.matches(it) }?.let { Route.Thread(it, gist = parts[1]) } ?: Route.Gist(parts[1])

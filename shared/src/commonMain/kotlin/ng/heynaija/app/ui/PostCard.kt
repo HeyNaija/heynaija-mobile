@@ -43,6 +43,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,10 +58,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import coil3.compose.AsyncImage
+import kotlin.time.Clock
 import kotlin.time.Instant
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
+import ng.heynaija.app.editableAt
 import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.PostImage
 import ng.heynaija.app.api.PostVideo
@@ -286,7 +291,14 @@ private fun Header(post: Post, now: Instant, focused: Boolean, compact: Boolean,
             Text(
                 buildAnnotatedString {
                     if (post.authorName != null) append("@${post.authorHandle} · ")
-                    append(if (focused) postedAt(Instant.parse(post.createdAt)) else ago)
+                    val time = if (focused) postedAt(Instant.parse(post.createdAt)) else ago
+                    // On two lines, the time and the date each stay whole.
+                    append(if (post.editedAt != null) time.split(" · ").joinToString(" · ") { it.replace(' ', '\u00A0') } else time)
+                    // Everyone sees that a post was edited, and can read what it said before (web ADR 0059).
+                    if (post.editedAt != null) {
+                        append(" · ")
+                        withLink(LinkAnnotation.Clickable("history", TextLinkStyles(SpanStyle(color = colors.muted))) { app.navigator.push(Route.EditHistory(post.id)) }) { append("Edited") }
+                    }
                     if (storyLabel != null) {
                         append(" · ")
                         withStyle(SpanStyle(color = colors.accentStrong, fontWeight = FontWeight.SemiBold)) { append(storyLabel) }
@@ -294,7 +306,8 @@ private fun Header(post: Post, now: Instant, focused: Boolean, compact: Boolean,
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted,
-                maxLines = 1,
+                // A long handle or the full time takes the first line: the mark goes to a second rather than being cut.
+                maxLines = if (post.editedAt != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -706,8 +719,9 @@ fun QuotedPostCard(quote: QuotedPost, modifier: Modifier = Modifier) {
             }
             if (quote.authorName != null) {
                 Spacer(Modifier.width(6.dp))
-                Text("@${quote.authorHandle}", style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("@${quote.authorHandle}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (quote.editedAt != null) Text(" · Edited", style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1)
         }
         val text = quote.text.ifBlank {
             when {
@@ -893,6 +907,11 @@ private fun PostMenu(post: Post, gist: GistReplyContext?) {
         DropdownMenu(open, onDismissRequest = { open = false }) {
             if (own) {
                 if (post.replyParentId == null && gist == null) {
+                    if (me.has("postEdits") && post.editableAt(Clock.System.now())) DropdownMenuItem(
+                        text = { Text("Edit post") },
+                        leadingIcon = { Icon(Icons.Pencil, null, Modifier.size(18.dp)) },
+                        onClick = { open = false; app.navigator.push(Route.Compose(edit = post)) },
+                    )
                     // Any of your top-level posts becomes a story with its first update (web ADR 0024).
                     DropdownMenuItem(
                         text = { Text("Add update") },

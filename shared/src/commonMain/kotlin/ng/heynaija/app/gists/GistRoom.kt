@@ -30,6 +30,7 @@ import ng.heynaija.app.platform.GistAudioFactory
 import ng.heynaija.app.reasonOf
 import ng.heynaija.app.hiddenBy
 import ng.heynaija.app.withAuthor
+import ng.heynaija.app.withEdit
 
 /**
  * Where the member is with the room. [Missing]: the Gist is gone, or they may not
@@ -175,6 +176,8 @@ class GistRoom internal constructor(
             changes.collect { change ->
                 when (change) {
                     is PostChange.Updated -> updateReplies { r -> r.copy(posts = r.posts.map { if (it.id == change.post.id) change.post else it }) }
+                    // Replies can't be edited, but one may quote a post that was.
+                    is PostChange.Edited -> updateReplies { r -> r.copy(posts = r.posts.map { it.withEdit(change) }) }
                     is PostChange.Deleted -> updateReplies { r ->
                         if (r.posts.none { it.id == change.id }) r
                         else r.copy(posts = r.posts.filterNot { it.id == change.id }, count = (r.count - 1).coerceAtLeast(0))

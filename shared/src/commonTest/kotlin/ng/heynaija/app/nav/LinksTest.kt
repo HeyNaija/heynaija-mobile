@@ -189,6 +189,8 @@ class LinksTest {
         "/mod" to "browser",
         "/notifications" to "app",
         "/p/[id]" to "app",
+        "/p/[id]/edit" to "app",
+        "/p/[id]/history" to "app",
         "/p/[id]/quote" to "app",
         "/p/[id]/votes" to "browser",
         "/privacy" to "browser",
@@ -260,6 +262,9 @@ class LinksTest {
         assertEquals(Route.SignUp(invite = "HN-NJ2F-XC26-VJJ9"), routeOf("$web/join?code=hn-nj2f-xc26-vjj9", web))
         assertEquals(Route.SignUp(), routeOf("/join", web))
         assertEquals(LinkTarget.Quote(post), linkTarget("/p/$post/quote"))
+        assertEquals(LinkTarget.Screen(Route.EditHistory(post)), linkTarget("/p/$post/history"))
+        // Editing starts from the post itself, which only its author can edit.
+        assertEquals(LinkTarget.Screen(Route.Thread(post)), linkTarget("/p/$post/edit"))
         assertEquals(LinkTarget.Browser, linkTarget("/p/$post/votes"))
         assertEquals(Route.Home, routeOf("$web/?feed=discover", web))
         assertEquals(Route.Home, routeOf(web, web))

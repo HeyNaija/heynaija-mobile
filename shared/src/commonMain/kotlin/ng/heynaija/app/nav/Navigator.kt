@@ -110,10 +110,14 @@ sealed interface Route {
     /** The people in a circle. */
     data class CirclePeople(val id: String) : Route
 
+    /** What a post says now and what it said before each edit (web ADR 0059). */
+    data class EditHistory(val id: String) : Route
+
     // Full screen, without the tab bar.
     /** A new post, reply or quote; with [gist], a reply in that Gist (to [replyTo], or to the Gist itself). */
     /** [story]: an update to that story. [draft]: what was already written for it, elsewhere. */
     /** [circle]: a new post in that circle (ADR 0053 in the web repository), from the circle's own screen. */
+    /** [edit]: the member's own post, to change its words (web ADR 0059). */
     data class Compose(
         val replyTo: Post? = null,
         val quote: Post? = null,
@@ -122,6 +126,7 @@ sealed interface Route {
         val gist: String? = null,
         val story: StoryDraft? = null,
         val draft: ComposeDraft? = null,
+        val edit: Post? = null,
     ) : Route
     /** [origins]: where each picture sits in the post it was opened from, to grow from and shrink back into. */
     data class Images(val images: List<PostImage>, val start: Int, val origins: List<MediaOrigin>? = null) : Route
