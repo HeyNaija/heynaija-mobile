@@ -32,12 +32,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.LinkImage
 import ng.heynaija.app.api.LinkPreview
@@ -49,14 +52,15 @@ import ng.heynaija.app.theme.Radii
  * Where each kind of card puts its picture, as on the web (apps/web/app/ui/link-card.tsx):
  * on top (a video's frame, an event's poster), on the right (an article's, a product's, a
  * place's, a file's tile), small on the left (cover art, a book's cover, a profile's
- * avatar) or whole (a picture linked straight to). A kind this app does not know yet is
- * drawn as an article.
+ * avatar) or whole (a picture linked straight to). A post on X is its words, with no
+ * picture. A kind this app does not know yet is drawn as an article.
  */
-private enum class CardLayout { Top, Right, Left, Whole }
+private enum class CardLayout { Top, Right, Left, Whole, Words }
 
 private fun layoutOf(kind: String) = when (kind) {
     "video", "event" -> CardLayout.Top
     "image" -> CardLayout.Whole
+    "post" -> CardLayout.Words
     "music", "podcast", "book", "profile" -> CardLayout.Left
     else -> CardLayout.Right
 }
@@ -100,7 +104,7 @@ fun LinkCard(preview: LinkPreview, modifier: Modifier = Modifier) {
         .clip(Radii.control)
         .background(colors.panel)
         .border(1.dp, colors.lineStrong, Radii.control)
-        .clickable(role = Role.Button, onClickLabel = "Open the page") {
+        .clickable(role = Role.Button, onClickLabel = if (layout == CardLayout.Words) "Open on X" else "Open the page") {
             if (app.isSiteLink(preview.url)) app.openLink(preview.url) else runCatching { uri.openUri(preview.url) }
         }
     when (layout) {
@@ -187,6 +191,7 @@ fun LinkCard(preview: LinkPreview, modifier: Modifier = Modifier) {
             }
             Box(Modifier.weight(1f)) { BesideBody(preview, host) }
         }
+        CardLayout.Words -> XPostBody(preview, modifier.fillMaxWidth().then(frame))
     }
 }
 
@@ -303,5 +308,52 @@ private fun BesideBody(preview: LinkPreview, host: String) {
         }
         if (!early) Highlight(preview)
         Text(host, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The last line of an X post's card: what tapping it is for. */
+internal fun seeOnX(hasMedia: Boolean): String = if (hasMedia) "See the picture or video on X" else "View on X"
+
+/** The line under an X post's author: "@SpaceX · 13 Oct 2024", without whichever is missing or already said above. */
+internal fun handleAndTime(preview: LinkPreview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): String =
+    listOfNotNull(
+        preview.highlight?.takeIf { it != preview.title },
+        preview.postedAt?.let { at -> runCatching { timeAgo(Instant.parse(at), now, zone) }.getOrNull() },
+    ).joinToString(" · ")
+
+/**
+ * A post on X (ADR 0058 in the web repository): who wrote it, when, and all of its
+ * words, to be read here. Its pictures or video are on X, and the last line says so.
+ */
+@Composable
+private fun XPostBody(preview: LinkPreview, modifier: Modifier) {
+    val colors = HeyNaija.colors
+    val now = rememberNow()
+    val under = remember(preview, now) { handleAndTime(preview, now) }
+    Column(modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                preview.title,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(XLogo, null, Modifier.size(16.dp), tint = colors.ink)
+        }
+        if (under.isNotEmpty()) Text(under, style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        preview.description?.let {
+            Text(
+                it,
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                // Arabic and Hebrew start from the right, whatever the app's own direction.
+                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                color = colors.ink,
+                maxLines = 14,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(seeOnX(preview.hasMedia), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accentStrong)
     }
 }

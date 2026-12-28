@@ -481,6 +481,14 @@ private fun lucide(name: String, vararg paths: String, filled: Boolean = false):
         }
         .build()
 
+/** X's logo, as the web draws it (XBrandIcon), for the card of a post on X. Filled, so tint it with `Icon`. */
+val XLogo: ImageVector = ImageVector.Builder(name = "x-logo", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    .addPath(
+        pathData = addPathNodes("M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.58-6.64 7.58H.48l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93Zm-1.29 19.5h2.04L6.48 3.24H4.29L17.61 20.65Z"),
+        fill = SolidColor(Color.Black),
+    )
+    .build()
+
 /**
  * Google's "G", in its own four colours, for the "Continue with Google" button
  * (Google's sign-in branding asks for it as it is). Draw it with `Image`, not a

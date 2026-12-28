@@ -252,6 +252,9 @@ data class LinkPreview(
     val kind: String = "article",
     val highlight: String? = null,
     val image: LinkImage? = null,
+    /** Of a `post` (one on X) only: when it was posted, and whether it has pictures or a video to see there. */
+    val postedAt: String? = null,
+    val hasMedia: Boolean = false,
 )
 
 /**
