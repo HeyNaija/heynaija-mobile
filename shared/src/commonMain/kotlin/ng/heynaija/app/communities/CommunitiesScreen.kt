@@ -42,6 +42,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,7 @@ import ng.heynaija.app.LocalApp
 import ng.heynaija.app.api.ApiException
 import ng.heynaija.app.api.Community
 import ng.heynaija.app.api.CommunityRef
+import ng.heynaija.app.api.HeyNaijaApi
 import ng.heynaija.app.api.mediaUrl
 import ng.heynaija.app.games.chess.CommunityChessLine
 import ng.heynaija.app.launchCatching
@@ -88,32 +90,53 @@ fun CommunityMark(community: Community, size: Dp) {
     }
 }
 
-/** Joining and leaving, at once on screen and put back if the API says no. */
-private fun AppState.membership(community: Community, update: (Community) -> Unit) = requireMember {
-    val on = !community.viewerIsMember
-    update(community.copy(viewerIsMember = on, memberCount = community.memberCount + if (on) 1 else -1))
-    scope.launchCatching(this, if (on) "You could not join ${community.name}." else "You could not leave ${community.name}.") {
-        try {
-            api.setMembership(community.slug, on)
-            say(if (on) "Joined ${community.name}" else "Left ${community.name}")
-        } catch (e: Exception) {
-            update(community)
-            throw e
+/** What joining, leaving and announcements need of the app: given on their own, so tests can make them without it. */
+internal class CommunityCalls(
+    val api: HeyNaijaApi,
+    val scope: CoroutineScope,
+    val say: (String) -> Unit,
+    /** Runs the block for a member, or sends a visitor to sign in. */
+    val asMember: (() -> Unit) -> Unit,
+) {
+    constructor(app: AppState) : this(app.api, app.scope, app::say, { block -> app.requireMember { block() } })
+
+    /**
+     * Joining and leaving, at once on screen and put back if the API says no. [joined] runs
+     * once the API has the membership. Leaving takes the community's announcements away (ADR 0029).
+     */
+    fun membership(community: Community, update: (Community) -> Unit, joined: suspend () -> Unit = {}) = asMember {
+        val on = !community.viewerIsMember
+        update(
+            community.copy(
+                viewerIsMember = on,
+                memberCount = community.memberCount + if (on) 1 else -1,
+                viewerGetsAnnouncements = if (on) community.viewerGetsAnnouncements else null,
+            ),
+        )
+        scope.launchCatching(say, if (on) "You could not join ${community.name}." else "You could not leave ${community.name}.") {
+            try {
+                api.setMembership(community.slug, on)
+                say(if (on) "Joined ${community.name}" else "Left ${community.name}")
+            } catch (e: Exception) {
+                update(community)
+                throw e
+            }
+            if (on) joined()
         }
     }
-}
 
-/** Turning a community's announcements on or off for yourself (ADR 0029), at once on screen and put back if the API says no. */
-private fun AppState.announcements(community: Community, update: (Community) -> Unit) = requireMember {
-    val on = community.viewerGetsAnnouncements != true
-    update(community.copy(viewerGetsAnnouncements = on))
-    scope.launchCatching(this, "That did not save. Check your connection and try again.") {
-        try {
-            api.setAnnouncements(community.slug, on)
-            say(if (on) "Announcements from ${community.name} are on" else "Announcements from ${community.name} are off")
-        } catch (e: Exception) {
-            update(community)
-            throw e
+    /** Turning a community's announcements on or off for yourself (ADR 0029), at once on screen and put back if the API says no. */
+    fun announcements(community: Community, update: (Community) -> Unit) = asMember {
+        val on = community.viewerGetsAnnouncements != true
+        update(community.copy(viewerGetsAnnouncements = on))
+        scope.launchCatching(say, "That did not save. Check your connection and try again.") {
+            try {
+                api.setAnnouncements(community.slug, on)
+                say(if (on) "Announcements from ${community.name} are on" else "Announcements from ${community.name} are off")
+            } catch (e: Exception) {
+                update(community)
+                throw e
+            }
         }
     }
 }
@@ -144,9 +167,9 @@ class CommunitiesViewModel(private val app: AppState) : ViewModel() {
         _state.value = CommunitiesState(app.api.communities(), loaded = true)
     }
 
-    fun toggle(community: Community) = app.membership(community) { changed ->
+    fun toggle(community: Community) = CommunityCalls(app).membership(community, { changed ->
         _state.update { s -> s.copy(communities = s.communities.map { if (it.id == changed.id) changed else it }) }
-    }
+    })
 }
 
 @Composable
@@ -257,7 +280,10 @@ private fun JoinButton(community: Community, onToggle: () -> Unit) {
 
 data class CommunityState(val community: Community? = null, val failed: Boolean = false, val missing: Boolean = false)
 
-class CommunityViewModel(private val app: AppState, private val slug: String) : ViewModel() {
+/** A community's page. Given only what it needs, so tests can make one without the app. */
+class CommunityViewModel internal constructor(private val calls: CommunityCalls, private val slug: String) : ViewModel() {
+    constructor(app: AppState, slug: String) : this(CommunityCalls(app), slug)
+
     private val _state = MutableStateFlow(CommunityState())
     val state: StateFlow<CommunityState> = _state.asStateFlow()
 
@@ -267,7 +293,7 @@ class CommunityViewModel(private val app: AppState, private val slug: String) : 
         _state.update { it.copy(failed = false) }
         viewModelScope.launch {
             try {
-                _state.value = CommunityState(app.api.community(slug))
+                _state.value = CommunityState(calls.api.community(slug))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -282,7 +308,7 @@ class CommunityViewModel(private val app: AppState, private val slug: String) : 
     fun refresh() {
         viewModelScope.launch {
             try {
-                val community = app.api.community(slug)
+                val community = calls.api.community(slug)
                 _state.update { it.copy(community = community) }
             } catch (e: CancellationException) {
                 throw e
@@ -294,12 +320,31 @@ class CommunityViewModel(private val app: AppState, private val slug: String) : 
 
     fun toggle() {
         val community = _state.value.community ?: return
-        app.membership(community) { changed -> _state.update { it.copy(community = changed) } }
+        calls.membership(community, { changed -> _state.update { it.copy(community = changed) } }, joined = ::readAnnouncements)
+    }
+
+    /**
+     * The bell for the community's announcements, after joining. Before joining the API says
+     * nothing of them (null), and only it knows whether there are any to be told of, so it is
+     * asked again. A failure leaves the bell out until the page is loaded again: they have joined.
+     */
+    private suspend fun readAnnouncements() {
+        val fresh = try {
+            calls.api.community(slug)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        // Not if they have left again since.
+        _state.update { s ->
+            s.copy(community = s.community?.let { if (it.viewerIsMember) it.copy(viewerGetsAnnouncements = fresh.viewerGetsAnnouncements) else it })
+        }
     }
 
     fun toggleAnnouncements() {
         val community = _state.value.community ?: return
-        app.announcements(community) { changed -> _state.update { it.copy(community = changed) } }
+        calls.announcements(community) { changed -> _state.update { it.copy(community = changed) } }
     }
 }
 
