@@ -171,7 +171,7 @@ private fun PostSurface(
     toggle: (@Composable () -> Unit)?,
 ) {
     Card(modifier, onClick = if (focused) null else open) {
-        Column(Modifier.padding(start = 14.dp, end = 6.dp, top = if (compact) 10.dp else 14.dp)) {
+        Column(Modifier.padding(start = CardSide, end = CardSide - 8.dp, top = if (compact) 10.dp else 14.dp)) {
             Column(Modifier.padding(end = 8.dp)) {
                 ContextLine(post, pinned)
                 if (!focused && !compact) ReplyContextLine(post)
@@ -472,58 +472,38 @@ fun Modifier.mediaFrame(ratio: Float): Modifier = widthIn(max = MediaMaxHeight *
  */
 const val VideoNarrowest = 3f / 4f
 
+/** The space at a card's sides, beside a post's text and media. */
+private val CardSide = 14.dp
+
 /**
- * One picture at its own shape (only beyond 9:16 or 2:1 is it cropped); two to four
- * share a 16:9 frame, as on the web: side by side, the first tall beside two, or two by two.
- * [origins], one per picture, are kept told where each sits.
+ * One picture at its own shape (only beyond 9:16 or 2:1 is it cropped); two that fit
+ * side by side; otherwise two to four in a row that slides, as on X and the web
+ * ([mediaRow]). [origins], one per picture, are kept told where each sits.
  */
 @Composable
 fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, origins: List<MediaOrigin>? = null, onOpen: (Int) -> Unit) {
+    @Composable
+    fun Tile(index: Int, tile: Modifier) = Picture(images[index], tile.clickable { onOpen(index) }, origin = origins?.getOrNull(index))
     if (images.size == 1) {
-        val image = images.first()
-        Picture(image, modifier.mediaFrame((image.width.toFloat() / image.height).coerceIn(9f / 16f, 2f)).clickable { onOpen(0) }, origin = origins?.firstOrNull())
+        Tile(0, modifier.mediaFrame(pictureShape(images.first())))
         return
     }
-    @Composable
-    fun Tile(index: Int, tile: Modifier) = Picture(images[index], tile.clickable { onOpen(index) }, rounded = false, origin = origins?.getOrNull(index))
-    val gap = Arrangement.spacedBy(2.dp)
-    Row(
-        modifier
-            .mediaFrame(16f / 9f)
-            .clip(Radii.control)
-            .border(1.dp, HeyNaija.colors.line, Radii.control),
-        horizontalArrangement = gap,
-    ) {
-        val half = Modifier.weight(1f).fillMaxHeight()
-        when (images.size) {
-            2 -> {
-                Tile(0, half)
-                Tile(1, half)
-            }
-            3 -> {
-                Tile(0, half)
-                Column(half, verticalArrangement = gap) {
-                    Tile(1, Modifier.weight(1f).fillMaxWidth())
-                    Tile(2, Modifier.weight(1f).fillMaxWidth())
-                }
-            }
-            else -> for (column in 0..1) {
-                Column(half, verticalArrangement = gap) {
-                    Tile(column, Modifier.weight(1f).fillMaxWidth())
-                    Tile(column + 2, Modifier.weight(1f).fillMaxWidth())
-                }
-            }
+    val row = remember(images) { mediaRow(images) }
+    if (row.slides) {
+        SlidingPictures(row, CardSide, origins, modifier) { index, tile -> Tile(index, tile) }
+    } else {
+        Row(modifier.mediaFrame(row.ratio), horizontalArrangement = Arrangement.spacedBy(MediaGap)) {
+            row.shapes.forEachIndexed { index, shape -> Tile(index, Modifier.weight(shape).fillMaxHeight()) }
         }
     }
 }
 
 @Composable
-private fun Picture(image: PostImage, modifier: Modifier, rounded: Boolean = true, origin: MediaOrigin? = null) {
+private fun Picture(image: PostImage, modifier: Modifier, origin: MediaOrigin? = null) {
     val colors = HeyNaija.colors
-    val edge = if (rounded) Modifier.clip(Radii.control).border(1.dp, colors.line, Radii.control) else Modifier
     // A GIF moves in the list, as on the web.
     val playback = rememberGifPlayback(image)
-    Box(modifier.mediaOrigin(origin).then(edge).background(colors.panel)) {
+    Box(modifier.mediaOrigin(origin).clip(Radii.control).border(1.dp, colors.line, Radii.control).background(colors.panel)) {
         UploadedImage(image, "640", playback, ContentScale.Crop, Modifier.matchParentSize(), onShown = origin?.let { o -> { o.painter = it } })
         if (image.animated) {
             Row(

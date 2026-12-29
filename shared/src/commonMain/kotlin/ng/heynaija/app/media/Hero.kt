@@ -53,6 +53,9 @@ class MediaOrigin(val crop: Boolean = true) {
 
     /** What the post drew, drawn large at once while full screen's larger picture loads. */
     var painter: Painter? by mutableStateOf(null)
+
+    /** Slides the post's row of pictures to this one, when it is in one: full screen may have moved on to it. */
+    var bringIntoView: (suspend () -> Unit)? = null
 }
 
 /** Keeps [origin] told where this is, and hides it while full screen shows it. */
