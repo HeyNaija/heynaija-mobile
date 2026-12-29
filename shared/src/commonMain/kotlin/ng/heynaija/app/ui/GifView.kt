@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
@@ -312,6 +314,23 @@ private fun GifRetryBox(modifier: Modifier = Modifier, onRetry: () -> Unit) {
     }
 }
 
+private enum class PictureState { Loading, Shown, Failed }
+
+/** Over the place of a picture that did not load; on its own ground, since full screen has none. */
+@Composable
+private fun PictureRetry(modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    val colors = HeyNaija.colors
+    Column(
+        modifier.clip(Radii.control).background(colors.panel).padding(start = 12.dp, end = 12.dp, top = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Could not load this picture", style = MaterialTheme.typography.labelMedium, color = colors.muted, textAlign = TextAlign.Center)
+        TextButton(onClick = onRetry) {
+            Text("Try again")
+        }
+    }
+}
+
 @Composable
 fun GifPill(label: String, modifier: Modifier = Modifier) {
     val colors = HeyNaija.colors
@@ -397,7 +416,8 @@ fun GifToggle(playing: Boolean, onToggle: () -> Unit, modifier: Modifier = Modif
  * or stops on its own first frame if it has already moved: that is here, so it stops at
  * once on a slow connection too, and full screen it is as sharp. Pausing or playing does
  * not blank it: the one on show stays until the other has loaded. [onShown] is given
- * each picture as it shows.
+ * each picture as it shows. One that will not load says so, and can be asked for again;
+ * not when there is something behind it to see instead ([backed]).
  */
 @Composable
 fun UploadedImage(
@@ -406,6 +426,7 @@ fun UploadedImage(
     playback: GifPlayback?,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
+    backed: Boolean = false,
     onShown: ((Painter) -> Unit)? = null,
 ) {
     val context = LocalPlatformContext.current
@@ -413,29 +434,47 @@ fun UploadedImage(
     val moves = image.animated && playback?.playing == true
     var shown by remember(url) { mutableStateOf<Painter?>(null) }
     var moved by remember(url) { mutableStateOf(false) }
+    var asked by remember(url) { mutableStateOf(1) }
+    var state by remember(url) { mutableStateOf(PictureState.Loading) }
     val request = if (image.animated && !moves && moved) {
         stillOf(url)
     } else {
         val file = if (image.animated && !moves) mediaUrl(image.src, "still") else url
         remember(context, file) { ImageRequest.Builder(context).data(file).build() }
     }
-    AsyncImage(
-        // Only the first fades in. One frame fading into another would let the background through.
-        model = if (shown == null) request else request.newBuilder().crossfade(false).build(),
-        contentDescription = image.alt.ifBlank { null },
-        placeholder = shown,
-        // Playing it failed: it stays as it was. Pausing it did: anything but moving on.
-        error = shown.takeIf { moves },
-        onSuccess = {
-            if (image.animated) {
-                shown = it.painter
-                if (moves) moved = true
+    Box(modifier) {
+        key(asked) {
+            AsyncImage(
+                // Only the first fades in. One frame fading into another would let the background through.
+                model = if (shown == null) request else request.newBuilder().crossfade(false).build(),
+                contentDescription = image.alt.ifBlank { null },
+                placeholder = shown,
+                // Playing it failed: it stays as it was. Pausing it did: anything but moving on.
+                error = shown.takeIf { moves },
+                onSuccess = {
+                    state = PictureState.Shown
+                    if (image.animated) {
+                        shown = it.painter
+                        if (moves) moved = true
+                    }
+                    onShown?.invoke(it.painter)
+                },
+                onError = {
+                    // Then the still file is asked for, if it was not that.
+                    moved = false
+                    if (shown == null) state = PictureState.Failed
+                },
+                contentScale = contentScale,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        when {
+            state == PictureState.Failed && !backed -> PictureRetry(Modifier.align(Alignment.Center)) {
+                state = PictureState.Loading
+                asked++
             }
-            onShown?.invoke(it.painter)
-        },
-        // Then the still file is asked for, if it was not that.
-        onError = { moved = false },
-        contentScale = contentScale,
-        modifier = modifier,
-    )
+            // Asked for by hand, so it shows that it is on its way.
+            state == PictureState.Loading && asked > 1 -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), strokeWidth = 2.dp)
+        }
+    }
 }
