@@ -148,6 +148,10 @@ data class Post(
      * (web ADR 0030), five headlines read at once. Sent only when true.
      */
     val wholeInLists: Boolean = false,
+    /** When its words were last changed (web ADR 0059); null for a post never edited. */
+    val editedAt: String? = null,
+    /** The reader's own post, while they can still change its words. Older servers leave it out. */
+    val viewerEdit: ViewerEdit? = null,
 ) {
     /**
      * Its link card waits behind the cover too, when the card has a picture: a post
@@ -155,6 +159,23 @@ data class Post(
      */
     val coversLinkCard: Boolean get() = coverMedia && linkPreview?.image != null
 }
+
+/** Until when the reader can edit their post (ISO 8601, in UTC), and how many edits they have left. */
+@Serializable
+data class ViewerEdit(val until: String, val left: Int)
+
+/** What a post said from [publishedAt] until its next edit, or says now. */
+@Serializable
+data class PostVersion(
+    val text: String = "",
+    val links: List<PostLink> = emptyList(),
+    val hashtags: List<PostHashtag> = emptyList(),
+    val publishedAt: String,
+)
+
+/** `GET /v1/posts/<id>/versions`: what the post says now first, then what it said before, newest first. */
+@Serializable
+data class PostVersions(val versions: List<PostVersion> = emptyList())
 
 /** What the composer needs to add an update: the story's first post, the update's number, and the first post to show under the box. */
 data class StoryDraft(
@@ -310,6 +331,8 @@ data class QuotedPost(
     /** A moderator's label: the quote card shows its title. */
     val moderatorLabel: ModeratorLabel? = null,
     val createdAt: String? = null,
+    /** See [Post.editedAt]. */
+    val editedAt: String? = null,
 )
 
 /**

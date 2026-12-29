@@ -272,6 +272,20 @@ class HeyNaijaApi(
      */
     suspend fun linkPreview(url: String): DraftLinkPreview = get("/link-preview") { parameter("url", url) }
 
+    /**
+     * Changes the words of the member's own post (web ADR 0059), and answers with the
+     * post as it now is. [text] must already be trimmed, as in [createPost]. Refused
+     * with `edit_time_over`, `edits_used`, `not_editable`, `post_empty` or `not_in_circle`.
+     */
+    suspend fun editPost(id: String, text: String, textLinks: List<TextLink>): Post =
+        send("PUT", "/posts/${seg(id)}/text", buildJsonObject {
+            put("text", text)
+            if (textLinks.isNotEmpty()) putTextLinks(textLinks)
+        }).body()
+
+    /** What a post says now and what it said before each edit, newest first. */
+    suspend fun postVersions(id: String): List<PostVersion> = get<PostVersions>("/posts/${seg(id)}/versions").versions
+
     suspend fun deletePost(id: String) { send("DELETE", "/posts/${seg(id)}") }
 
     suspend fun setLike(id: String, on: Boolean) { send(if (on) "PUT" else "DELETE", "/posts/${seg(id)}/like") }

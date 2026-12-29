@@ -87,6 +87,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import ng.heynaija.app.AppState
 import ng.heynaija.app.LocalApp
 import ng.heynaija.app.PostChange
@@ -105,6 +107,8 @@ import ng.heynaija.app.api.Post
 import ng.heynaija.app.api.QuotedPost
 import ng.heynaija.app.api.StoryDraft
 import ng.heynaija.app.api.TextLink
+import ng.heynaija.app.api.mediaFile
+import ng.heynaija.app.api.mediaUrl
 import ng.heynaija.app.communities.isBotOnly
 import ng.heynaija.app.communities.postableCommunities
 import ng.heynaija.app.media.GifSearchItem
@@ -125,6 +129,7 @@ import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Avatar
 import ng.heynaija.app.ui.announcementWait
+import ng.heynaija.app.ui.clock
 import ng.heynaija.app.ui.rememberNow
 import ng.heynaija.app.ui.FounderBadge
 import ng.heynaija.app.ui.Icons
@@ -144,6 +149,7 @@ import ng.heynaija.app.ui.shorten
 import ng.heynaija.app.ui.toPost
 import ng.heynaija.app.ui.wordsRefusal
 import ng.heynaija.app.ui.PrimaryButton
+import ng.heynaija.app.ui.QuotedGifThumb
 import ng.heynaija.app.ui.QuotedPostCard
 import ng.heynaija.app.ui.TopBar
 import ng.heynaija.app.ui.stillOf
@@ -290,7 +296,11 @@ private fun String.codePointCountCompat(): Int {
 class ComposeViewModel(private val app: AppState, private val route: Route.Compose) : ViewModel() {
     // A community only an automated account posts in is never chosen, even if a route names it.
     private val _state = MutableStateFlow(
-        ComposeState(text = route.draft?.text.orEmpty(), community = route.community?.takeUnless { isBotOnly(it.slug) }),
+        ComposeState(
+            text = route.edit?.text ?: route.draft?.text.orEmpty(),
+            wordLinks = route.edit?.wordLinks.orEmpty(),
+            community = route.community?.takeUnless { isBotOnly(it.slug) },
+        ),
     )
     val state: StateFlow<ComposeState> = _state.asStateFlow()
     private val uploads = mutableMapOf<Int, Job>()
@@ -321,7 +331,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     init {
         // Opened from a smaller box by its Link button: the panel opens over what was selected there.
         route.draft?.let { openLinkPanel(it.start, it.end) }
-        if (route.replyTo == null && route.gist == null) viewModelScope.launch {
+        if (route.replyTo == null && route.gist == null && route.edit == null) viewModelScope.launch {
             runCatching { app.api.communities() }.onSuccess { all ->
                 _state.update { s ->
                     s.copy(
@@ -431,6 +441,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
      */
     fun previewAddress(s: ComposeState): String? {
         if (route.gist != null || route.quote != null || app.me?.has("linkPreviews") != true) return null
+        if (route.edit?.let { it.hasMedia || it.quote != null || it.poll != null } == true) return null
         if (s.images.isNotEmpty() || s.video != null || s.gif != null) return null
         val (text, links) = s.sent
         val written = addressAt(text)
@@ -585,7 +596,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
 
     /** Whether notifying the chosen community's members is offered: to its moderators, for a new post there. */
     fun offersAnnounce(s: ComposeState): Boolean =
-        route.replyTo == null && route.gist == null && route.story == null && s.community?.slug in s.announcers
+        route.replyTo == null && route.gist == null && route.story == null && route.edit == null && s.community?.slug in s.announcers
 
     /** How long until that community may notify its members again; null if it may now. */
     fun announceWait(s: ComposeState, now: Instant): String? = announcementWait(s.announcers[s.community?.slug], now)
@@ -599,6 +610,8 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     fun canPost(s: ComposeState): Boolean {
         val length = visibleLength(s.sent.first)
         if (s.posting || length > TEXT_MAX) return false
+        // An edit needs something changed, and words unless something is attached.
+        if (route.edit != null) return changes(route.edit, s) && (length > 0 || route.edit.hasMedia)
         // A Gist's replies are text only.
         if (route.gist != null) return length > 0
         if (s.images.any { !it.ready }) return false
@@ -611,6 +624,7 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
     fun post(onDone: () -> Unit) {
         val s = _state.value
         if (!canPost(s)) return
+        if (route.edit != null) return save(route.edit, s, onDone)
         _state.update { it.copy(posting = true, error = null) }
         val (text, textLinks) = s.sent
         viewModelScope.launch {
@@ -654,6 +668,56 @@ class ComposeViewModel(private val app: AppState, private val route: Route.Compo
             }
         }
     }
+
+    /** Saves the new words of the member's own post (web ADR 0059); every screen it is on shows them. */
+    private fun save(post: Post, s: ComposeState, onDone: () -> Unit) {
+        _state.update { it.copy(posting = true, error = null) }
+        val (text, textLinks) = s.sent
+        viewModelScope.launch {
+            try {
+                app.emit(PostChange.Edited(app.api.editPost(post.id, text, textLinks)))
+                app.say("Your post has been edited")
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = editRefusal((e as? ApiException)?.code) ?: reasonOf(e)
+                _state.update { it.copy(posting = false, error = reason ?: "Your change was not saved. Check your connection and try again.") }
+            }
+        }
+    }
+}
+
+/** The links the author put behind words in this post, as the composer keeps them. */
+internal val Post.wordLinks: List<TextLink> get() = links.filter { it.words }.map { TextLink(it.start, it.length, it.url) }
+
+/** Whether anything is attached that an edit leaves as it was, so the post can do without words. */
+internal val Post.hasMedia: Boolean get() = images.isNotEmpty() || video != null || gif != null
+
+/** Whether the box now says something else than [post] does: other words, or another link behind them. */
+internal fun changes(post: Post, s: ComposeState): Boolean {
+    val (text, links) = s.sent
+    return text != post.text || links.sortedBy { it.start } != post.wordLinks.sortedBy { it.start }
+}
+
+/** Until when the post can be edited, and how many edits are left: over the box, as on the web's page. */
+internal fun editNote(post: Post, zone: TimeZone = TimeZone.currentSystemDefault()): String? {
+    val edit = post.viewerEdit ?: return null
+    val until = runCatching { Instant.parse(edit.until) }.getOrNull()?.toLocalDateTime(zone) ?: return null
+    val left = if (edit.left == 1) "This is your last edit." else "You have ${edit.left} edits left."
+    val stays = if (post.hasMedia) " Its pictures and video stay as you posted them." else ""
+    return "You can edit this post until ${clock(until.hour, until.minute)}. $left$stays"
+}
+
+/** What to tell the author when the API refuses an edit, in the web's words; null for anything else. */
+internal fun editRefusal(code: String?): String? = when (code) {
+    "edit_time_over" -> "You can edit a post for 60 minutes after posting it. That time is over, so this change was not saved."
+    "edits_used" -> "You have used all your edits on this post, so this change was not saved."
+    "not_editable" -> "This post can’t be edited."
+    "post_empty" -> "A post needs some words. To remove it, delete it."
+    "not_in_circle" -> "You are no longer in this circle, so you can’t edit your post there."
+    "text_links_invalid" -> TEXT_LINKS_REFUSED
+    else -> null
 }
 
 /**
@@ -676,6 +740,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     LaunchedEffect(Unit) { focus.requestFocus() }
     val reply = route.replyTo
     val gist = route.gist
+    val editing = route.edit
     val length = visibleLength(state.sent.first)
     val now = rememberNow()
     val announcing = viewModel.announcing(state, now)
@@ -740,6 +805,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
     Column(Modifier.fillMaxSize().background(colors.bg).imePadding()) {
         TopBar(
             when {
+                editing != null -> "Edit post"
                 reply != null || gist != null -> "Reply"
                 route.quote != null -> "Quote"
                 route.story != null -> "Add update ${route.story.next}"
@@ -759,11 +825,12 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                 .padding(16.dp),
         ) {
             if (reply != null) ReplyingTo(reply) else if (gist != null) ReplyingToGist() else route.story?.let { AddingTo(it) }
+            editing?.let(::editNote)?.let { Text(it, Modifier.padding(bottom = 14.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted) }
             Row {
                 Avatar(me.handle, me.avatar, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    if (reply == null && route.quote == null && gist == null && route.story == null) {
+                    if (reply == null && route.quote == null && gist == null && route.story == null && editing == null) {
                         // In a circle (ADR 0053 in the web repository) the post goes there, and nowhere else can be picked.
                         if (route.circle != null) CircleAudience(state, viewModel) else Audience(state, viewModel)
                     }
@@ -771,6 +838,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                         if (state.text.isEmpty()) {
                             Text(
                                 when {
+                                    editing != null -> "What does it say?"
                                     reply != null || gist != null -> "Write your reply"
                                     state.poll != null -> "Ask a question"
                                     route.story != null -> "What happened next?"
@@ -800,7 +868,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                     state.gif?.let { GifDraftCard(it, viewModel) }
                     // As on X, the mark goes with pictures, video, GIFs and a link card with a picture, and is offered
                     // only once one is there. A Gist's replies take no mark.
-                    if (gist == null && me.composerOffersMark && offersMark(state, linkPreview?.preview)) {
+                    if (gist == null && editing == null && me.composerOffersMark && offersMark(state, linkPreview?.preview)) {
                         SensitiveToggle(state.sensitive) { viewModel.toggleSensitive() }
                     }
                     if (viewModel.offersAnnounce(state)) {
@@ -812,9 +880,19 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                         Spacer(Modifier.height(12.dp))
                         QuotedPostCard(quoted.asQuote())
                     }
+                    if (editing != null) {
+                        StaysAttached(editing)
+                        Text(
+                            "Everyone will see that this post was edited, and can read what it said before.",
+                            Modifier.padding(top = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                        )
+                    }
                     // Where it stays, for a post, a reply or an update in a circle.
                     val inCircle = when {
                         gist != null -> null
+                        editing != null -> editing.circle?.let { it.name to CircleWriting.Post }
                         reply?.circle != null -> reply.circle.name to CircleWriting.Reply
                         route.story?.circle != null -> route.story.circle.name to CircleWriting.Update
                         route.circle != null && reply == null && route.story == null -> route.circle.name to CircleWriting.Post
@@ -848,21 +926,21 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A Gist's replies are text only, as on the web.
-            if (gist == null) ToolButton(Icons.Image, "Add pictures", enabled = state.images.size < IMAGES_MAX && state.poll == null && state.video == null && state.gif == null) {
+            // A Gist's replies are text only, as on the web; an edit changes only the words.
+            if (gist == null && editing == null) ToolButton(Icons.Image, "Add pictures", enabled = state.images.size < IMAGES_MAX && state.poll == null && state.video == null && state.gif == null) {
                 pick(IMAGES_MAX - state.images.size)
             }
             // One video, not in replies, and only while video is open to this member (ADR 0019).
-            if (reply == null && gist == null && me.videoLimits != null && me.has("videoPosts")) {
+            if (reply == null && gist == null && editing == null && me.videoLimits != null && me.has("videoPosts")) {
                 ToolButton(Icons.Video, "Add a video", enabled = state.images.isEmpty() && state.poll == null && state.video == null && state.gif == null) { pickVideo() }
             }
-            if (gist == null && (giphyEnabled || klipyEnabled)) {
+            if (gist == null && editing == null && (giphyEnabled || klipyEnabled)) {
                 GifToolButton(
                     enabled = state.images.isEmpty() && state.video == null && state.poll == null && state.gif == null,
                     onClick = { pickingGif = true },
                 )
             }
-            if (reply == null && route.quote == null && gist == null && me.has("polls")) {
+            if (reply == null && route.quote == null && gist == null && editing == null && me.has("polls")) {
                 ToolButton(Icons.Vote, if (state.poll == null) "Add a poll" else "Remove the poll", enabled = state.images.isEmpty() && state.video == null && state.gif == null, active = state.poll != null) {
                     viewModel.togglePoll()
                 }
@@ -886,7 +964,7 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
                 )
             }
             PrimaryButton(
-                if (reply != null || gist != null) "Reply" else if (announcing) "Post and notify" else "Post",
+                if (editing != null) "Save" else if (reply != null || gist != null) "Reply" else if (announcing) "Post and notify" else "Post",
                 { viewModel.post(close) },
                 enabled = viewModel.canPost(state),
                 busy = state.posting,
@@ -903,6 +981,34 @@ fun ComposeScreen(route: Route.Compose, onClose: (() -> Unit)? = null, onDraft: 
             )
         }
     }
+}
+
+/** What a post being edited carries and keeps: its pictures, video, GIF, or the post it quotes. To look at only. */
+@Composable
+private fun StaysAttached(post: Post) {
+    val shape = Modifier.padding(top = 12.dp)
+    if (post.images.isNotEmpty() || post.video != null) {
+        Row(shape.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (image in post.images) {
+                AsyncImage(
+                    model = mediaUrl(image.src, if (image.animated) "still" else "640"),
+                    contentDescription = image.alt.ifBlank { "Picture" },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).clip(Radii.control).background(HeyNaija.colors.line),
+                )
+            }
+            post.video?.let { video ->
+                AsyncImage(
+                    model = mediaFile(video.posterUrl),
+                    contentDescription = video.description.ifBlank { "Video" },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).clip(Radii.control).background(HeyNaija.colors.line),
+                )
+            }
+        }
+    }
+    post.gif?.let { QuotedGifThumb(it, shape) }
+    post.quote?.let { QuotedPostCard(it, shape) }
 }
 
 /** People to mention, in a row above the toolbar. */
@@ -948,6 +1054,7 @@ internal fun Post.asQuote() = QuotedPost(
     gif = gif,
     coverMedia = coverMedia,
     createdAt = createdAt,
+    editedAt = editedAt,
 )
 
 @Composable

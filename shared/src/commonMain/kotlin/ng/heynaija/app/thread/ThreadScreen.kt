@@ -62,6 +62,7 @@ import ng.heynaija.app.platform.LocalTabBarClearance
 import ng.heynaija.app.posts.ListGutter
 import ng.heynaija.app.hiddenBy
 import ng.heynaija.app.withAuthor
+import ng.heynaija.app.withEdit
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.Radii
 import ng.heynaija.app.ui.Avatar
@@ -145,6 +146,7 @@ class ThreadViewModel(
             changes.collect { change ->
                 when (change) {
                     is PostChange.Updated -> _state.update { s -> s.mapPosts { if (it.id == change.post.id) change.post else it } }
+                    is PostChange.Edited -> _state.update { s -> s.mapPosts { it.withEdit(change) } }
                     is PostChange.Deleted -> _state.update { s ->
                         val parent = s.branches.entries.firstOrNull { (_, branch) -> branch.has(change.id) }?.key
                         when {

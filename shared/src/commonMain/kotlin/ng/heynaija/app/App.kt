@@ -140,6 +140,7 @@ import ng.heynaija.app.settings.SensitiveSettingsScreen
 import ng.heynaija.app.settings.SettingsScreen
 import ng.heynaija.app.theme.HeyNaija
 import ng.heynaija.app.theme.HeyNaijaTheme
+import ng.heynaija.app.thread.EditHistoryScreen
 import ng.heynaija.app.thread.ThreadScreen
 import ng.heynaija.app.ui.Icons
 import ng.heynaija.app.ui.Loading
@@ -436,6 +437,7 @@ private fun Screen(entry: Entry) {
         Route.Notifications -> NotificationsScreen()
         Route.Me -> MeScreen()
         is Route.Thread -> ThreadScreen(route.id, route.post, route.gist)
+        is Route.EditHistory -> EditHistoryScreen(route.id)
         is Route.Profile -> ProfileScreen(route.handle)
         is Route.Follows -> FollowListsScreen(route.handle, route.list, route.name)
         is Route.Community -> CommunityScreen(route.slug)

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +64,8 @@ sealed interface Account {
 /** A change to a post that every list showing it should take up. */
 sealed interface PostChange {
     data class Updated(val post: Post) : PostChange
+    /** The member changed the words of their post: [post] is what the API answered. */
+    data class Edited(val post: Post) : PostChange
     data class Deleted(val id: String) : PostChange
     /** The member posted: feeds that would show it start again from the top. [replyTo]: the post it answers. */
     data class Created(val id: String, val replyTo: String? = null) : PostChange
@@ -75,6 +78,34 @@ sealed interface PostChange {
 /** Whether this post is one [change] takes away: written or reposted by the member just blocked or muted. */
 fun Post.hiddenBy(change: PostChange.Hidden): Boolean =
     authorHandle.equals(change.handle, ignoreCase = true) || repostedBy?.handle.equals(change.handle, ignoreCase = true)
+
+/**
+ * This post after [change]: the post itself takes the new words and what was found in
+ * them, and keeps why it is in this list; a post that quotes it shows the new words too.
+ */
+fun Post.withEdit(change: PostChange.Edited): Post {
+    val to = change.post
+    if (id == to.id) {
+        return copy(
+            text = to.text,
+            mentions = to.mentions,
+            hashtags = to.hashtags,
+            links = to.links,
+            linkPreview = to.linkPreview,
+            editedAt = to.editedAt,
+            viewerEdit = to.viewerEdit,
+        )
+    }
+    val quoted = quote?.takeIf { it.id == to.id && !it.unavailable } ?: return this
+    return copy(quote = quoted.copy(text = to.text, editedAt = to.editedAt))
+}
+
+/** Whether the member can still change this post's words at [now], by its time and the edits left (web ADR 0059). */
+fun Post.editableAt(now: Instant): Boolean {
+    val edit = viewerEdit ?: return false
+    val until = runCatching { Instant.parse(edit.until) }.getOrNull() ?: return false
+    return edit.left > 0 && now < until
+}
 
 /** This post with [change]'s name and photo wherever its author appears on it. */
 fun Post.withAuthor(change: PostChange.Author): Post {
