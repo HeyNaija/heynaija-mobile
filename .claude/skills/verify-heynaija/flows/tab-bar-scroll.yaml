@@ -1,0 +1,15 @@
+appId: ng.heynaija.app
+name: The tab bar makes room while reading and comes back
+---
+- launchApp
+- assertVisible: "Discover"   # our Home is up: "Search" also matches the launcher's search bar
+- tapOn: "Communities"
+- assertVisible: "Find your set"
+- swipe: {start: "50%,70%", end: "50%,35%", duration: 700}
+- waitForAnimationToEnd: {timeout: 1500}
+- assertNotVisible: "Notifications"
+- takeScreenshot: tab-bar-reading
+- swipe: {start: "50%,40%", end: "50%,55%", duration: 700}
+- waitForAnimationToEnd: {timeout: 1500}
+- assertVisible: "Notifications"
+- takeScreenshot: tab-bar-back

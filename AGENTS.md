@@ -10,3 +10,5 @@
 - Wording follows the web app: plain, short sentences in British English.
 - Check a change with `./gradlew :shared:testAndroidHostTest :androidApp:assembleDebug`,
   and for iOS `./gradlew :shared:iosSimulatorArm64Test` or an Xcode build.
+- Optional, but recommended: `.claude/skills/build-feature` and
+  `.claude/skills/bug-fix` take a change from first questions to a pull request.

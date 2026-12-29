@@ -1,0 +1,11 @@
+appId: ng.heynaija.app
+name: The Gists sheet opens from Home and closes
+---
+- launchApp
+- assertVisible: "Discover"   # our Home is up: "Search" also matches the launcher's search bar
+- tapOn: "Home"
+- tapOn: "Gists"
+- assertVisible: "Live audio rooms. Not recorded."
+- takeScreenshot: gists-sheet
+- tapOn: "Close sheet"   # iOS has no system back
+- assertVisible: "Discover"
